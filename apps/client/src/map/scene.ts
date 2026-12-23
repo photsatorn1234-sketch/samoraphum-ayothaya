@@ -1,9 +1,11 @@
 import Phaser from 'phaser';
 import { KINGDOMS, NEUTRAL, REBELS, findPath, positionAt, unitCount, type Army, type Province } from 'shared';
 import { gameNow, map, useGame } from '../store.ts';
+import { Fx } from './fx.ts';
 import { contains, paintBase, paintPolitical, politicalKey } from './paint.ts';
 
-type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; key: string };
+type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; seed: number };
+type Path = { pts: { x: number; y: number }[]; col: number; a: number };
 const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color;
 const def = map.def;
 
@@ -19,6 +21,9 @@ export class MapScene extends Phaser.Scene {
   private pinch = 0;
   private unsub: (() => void)[] = [];
   private lastPos = '';
+  private fx!: Fx;
+  private paths: Path[] = [];
+  private waved = 0;
 
   constructor() { super('map'); }
   create() {
@@ -28,7 +33,7 @@ export class MapScene extends Phaser.Scene {
     const base = mk('base'); paintBase(base.context, def); base.refresh();
     this.political = mk('political');
     for (const k of ['base', 'political']) this.add.image(0, 0, k).setOrigin(0).setScale(1 / this.res);
-    this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4);
+    this.fx = new Fx(this); this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4);
     for (const p of def.provinces) {
       const sea = p.terrain === 'sea', t = this.add.text(p.center.x, p.center.y + (sea ? 0 : 8), p.name, { fontFamily: p.points === 10 ? 'Charm' : 'Sarabun', fontSize: p.points === 10 ? '21px' : p.points === 5 ? '15px' : '13px', fontStyle: p.points >= 5 ? 'bold' : sea ? 'italic' : 'normal', color: sea ? '#a9c6d8' : '#2c1a16', stroke: sea ? '#1d3a5c' : '#f3e7c6', strokeThickness: sea ? 2 : 3.5, padding: { top: 5, bottom: 3 } });
       t.setOrigin(0.5, 0).setResolution(Math.min(2, devicePixelRatio)).setDepth(6);
@@ -46,6 +51,7 @@ export class MapScene extends Phaser.Scene {
     this.unsub.push(useGame.subscribe((s, o) => {
       if (s.focus !== o.focus && s.focus) this.look(s.focus.id);
       if (s.view !== o.view || s.armies !== o.armies || s.province !== o.province || s.target !== o.target) this.sync();
+      if (s.motion !== o.motion) { this.fx.clear(); this.lastPos = ''; for (const f of this.flags.values()) this.cloth(f, 0, 0); }
     }));
     this.events.once('destroy', () => this.unsub.forEach((f) => f()));
     const v = useGame.getState().view;
@@ -71,7 +77,7 @@ export class MapScene extends Phaser.Scene {
     const p = map.byId[id].center, c = this.cameras.main;
     // บนมือถือแผงอยู่ครึ่งล่าง จึงเลื่อนจุดสนใจขึ้นด้านบน
     const dy = this.scale.width < 700 ? (this.scale.height * 0.22) / c.zoom : 0;
-    c.pan(p.x, p.y + dy, matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450, 'Sine.easeInOut', true, (_c, k) => { if (k === 1) this.clamp(); });
+    c.pan(p.x, p.y + dy, useGame.getState().motion ? 450 : 0, 'Sine.easeInOut', true, (_c, k) => { if (k === 1) this.clamp(); });
   }
   private move(p: Phaser.Input.Pointer) {
     const [a, b] = [this.input.pointer1, this.input.pointer2], cam = this.cameras.main;
@@ -120,8 +126,9 @@ export class MapScene extends Phaser.Scene {
     return best;
   }
   private sync() {
-    const { view: v } = useGame.getState();
+    const { view: v, motion } = useGame.getState();
     if (!v) return;
+    this.fx.watch(v, motion);
     const k = politicalKey(def, v);
     if (k !== this.polKey) { this.polKey = k; paintPolitical(this.political.context, def, v); this.political.refresh(); }
     for (const [id, f] of this.flags) if (!v.armies[id]) { f.box.destroy(); this.flags.delete(id); }
@@ -133,20 +140,24 @@ export class MapScene extends Phaser.Scene {
     let f = this.flags.get(a.id);
     if (!f) {
       const cloth = this.add.graphics(), text = this.add.text(5, -21, '', { fontFamily: 'Sarabun', fontSize: '13px', fontStyle: 'bold', color: '#fff6df' }).setOrigin(0, 0.5).setResolution(Math.min(2, devicePixelRatio));
-      f = { cloth, text, box: this.add.container(0, 0, [cloth, text]).setDepth(8), key: '' }; this.flags.set(a.id, f);
+      f = { cloth, text, box: this.add.container(0, 0, [cloth, text]).setDepth(8), key: '', w: 24, col: 0, mine: false, picked: false, seed: Math.random() * 6 }; this.flags.set(a.id, f);
     }
     const label = a.approx ? { small: 'น้อย', medium: 'กลาง', large: 'ใหญ่' }[a.approx] : String(unitCount(a)), key = `${label}${a.owner}${picked}${!!a.voyage}`;
     if (f.key === key) return;
     f.key = key; f.text.setText(label);
-    const col = a.owner === NEUTRAL ? '#77705f' : a.owner === REBELS ? '#2b2b2b' : KINGDOMS[v!.players[a.owner].kingdom].color, w = Math.max(24, f.text.width + 16), g = f.cloth;
-    g.clear();
-    if (picked) g.fillStyle(0xf6d26b, 0.35).fillCircle(0, 0, 15).lineStyle(2, 0xf6d26b, 1).strokeCircle(0, 0, 15);
+    const col = a.owner === NEUTRAL ? '#77705f' : a.owner === REBELS ? '#2b2b2b' : KINGDOMS[v!.players[a.owner].kingdom].color;
+    f.w = Math.max(24, f.text.width + 16); f.col = hex(col); f.mine = a.owner === v!.me; f.picked = picked;
+    this.cloth(f, 0, 0); f.box.setDepth(f.mine ? 9 : 8);
+  }
+  /** ธงชายแฉก ผืนธงพลิ้วแรงขึ้นไปทางปลาย hop คือจังหวะก้าวตอนเดินทัพ */
+  private cloth(f: Flag, phase: number, amp: number, hop = 0) {
+    const g = f.cloth, w = f.w, y = (x: number) => amp * (x / w) * Math.sin(phase - x * 0.16);
+    g.clear(); g.y = -hop; f.text.y = -21 - hop + y(w / 2);
+    if (f.picked) g.fillStyle(0xf6d26b, 0.35).fillCircle(0, 0, 15).lineStyle(2, 0xf6d26b, 1).strokeCircle(0, 0, 15);
     g.lineStyle(2.5, 0x2c1a16, 1).lineBetween(0, 3, 0, -33);
-    // ธงชายแฉก
-    const pts = [[1, -31], [w, -31], [w - 6, -21], [w, -11], [1, -11]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
-    g.fillStyle(hex(col), 1).fillPoints(pts, true).lineStyle(a.owner === v!.me ? 2 : 1.2, a.owner === v!.me ? 0xf6d26b : 0x2c1a16, 1).strokePoints(pts, true);
+    const pts = [[1, -31], [w / 3, -31], [(w * 2) / 3, -31], [w, -31], [w - 6, -21], [w, -11], [(w * 2) / 3, -11], [w / 3, -11], [1, -11]].map(([x, t]) => new Phaser.Math.Vector2(x, t + y(x)));
+    g.fillStyle(f.col, 1).fillPoints(pts, true).lineStyle(f.mine ? 2 : 1.2, f.mine ? 0xf6d26b : 0x2c1a16, 1).strokePoints(pts, true);
     g.fillStyle(0xe2b04a, 1).fillCircle(0, -34, 2.6);
-    f.box.setDepth(a.owner === v!.me ? 9 : 8);
   }
   override update() {
     const s = useGame.getState(), v = s.view, cam = this.cameras.main;
@@ -162,22 +173,34 @@ export class MapScene extends Phaser.Scene {
         f.box.setPosition(p.x + dx, p.y + dy).setScale(1 / z);
       }
       for (const { p, t } of this.labels) { const on = p.points === 10 || (p.points === 5 && z > 0.65) || (p.terrain === 'sea' ? z > 0.8 : z > 1.2); t.setVisible(on); if (on) t.setScale(1 / z).setY(p.center.y + (p.terrain === 'sea' ? 0 : (p.points === 10 ? 3 : 2) + 3 / z)); }
-      this.routes(v, now, z);
+      this.paths = this.routes(v, now); if (!s.motion) this.dashes(z, 0);
+    }
+    if (s.motion) {
+      this.fx.draw(v, now); this.dashes(z, this.time.now / 45);
+      if (this.time.now - this.waved > 50) {
+        this.waved = this.time.now; const w = cam.worldView;
+        for (const [id, f] of this.flags) { const { x, y } = f.box, go = !!v.armies[id]?.leg; if (x > w.x - 60 / z && x < w.right + 20 / z && y > w.y - 10 / z && y < w.bottom + 45 / z) this.cloth(f, this.time.now / (go ? 120 : 260) + f.seed, go ? 3.2 : 2.2, go ? Math.abs(Math.sin(this.time.now / 150 + f.seed)) * 3 : 0); }
+      }
     }
     this.marks.clear();
-    const beat = 0.5 + 0.5 * Math.sin(this.time.now / 260);
+    const beat = s.motion ? 0.5 + 0.5 * Math.sin(this.time.now / 260) : 0.5;
     for (const id of Object.keys(v.battles)) { const c = map.byId[id].center; this.marks.lineStyle(3 / z, 0xd8402a, 0.5 + beat * 0.5).strokeCircle(c.x, c.y, (20 + beat * 5) / z); this.marks.lineStyle(3 / z, 0xfff0d0, 1); for (const q of [-1, 1]) this.marks.lineBetween(c.x - (q * 8) / z, c.y + 26 / z, c.x + (q * 8) / z, c.y + 12 / z); }
     if (s.province) { const p = map.byId[s.province]; this.marks.lineStyle(2.6 / Math.sqrt(z), 0xf6d26b, 1).strokePoints(p.polygon.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true); }
     if (this.drag?.box && this.drag.moved) { const a = cam.getWorldPoint(this.drag.x, this.drag.y), b = cam.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y); this.marks.lineStyle(2 / z, 0xf6d26b, 1).strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
   }
-  private routes(v: NonNullable<ReturnType<typeof useGame.getState>['view']>, now: number, z: number) {
-    const s = useGame.getState(), g = this.lines; g.clear();
-    const dash = (pts: { x: number; y: number }[], col: number, a: number) => {
-      g.lineStyle(3 / z, col, a); let carry = 0; const D = 9 / z;
+  /** เส้นประไหลไปทางปลายทาง */
+  private dashes(z: number, flow: number) {
+    const g = this.lines, D = 9 / z; g.clear();
+    for (const { pts, col, a } of this.paths) {
+      g.lineStyle(3 / z, col, a); let carry = D * 2 - ((flow / z) % (D * 2));
       for (let i = 1; i < pts.length; i++) { const p = pts[i - 1], q = pts[i], L = Math.hypot(q.x - p.x, q.y - p.y); for (let t = -carry; t < L; t += D * 2) { const u = Math.max(0, t) / L, w = Math.min(L, t + D) / L; if (w > u) g.lineBetween(p.x + (q.x - p.x) * u, p.y + (q.y - p.y) * u, p.x + (q.x - p.x) * w, p.y + (q.y - p.y) * w); } carry = (L + carry) % (D * 2); }
-    };
+    }
+  }
+  private routes(v: NonNullable<ReturnType<typeof useGame.getState>['view']>, now: number) {
+    const s = useGame.getState(), out: Path[] = [], dash = (pts: Path['pts'], col: number, a: number) => out.push({ pts, col, a });
     for (const a of Object.values(v.armies)) if (a.leg && a.owner === v.me) dash([positionAt(map, a, now), map.byId[a.leg.to].center, ...a.path.map((id) => map.byId[id].center)], 0xfff0d0, s.armies.includes(a.id) ? 1 : 0.55);
     if (s.target) for (const id of s.armies) { const r = findPath(v, map, id, s.target); if (r.ok) dash([positionAt(map, v.armies[id], now), ...(v.armies[id].leg ? [map.byId[v.armies[id].leg!.to].center] : []), ...r.value.path.map((x) => map.byId[x].center)], 0xf6d26b, 1); }
+    return out;
   }
 }
 export const startMap = (parent: HTMLElement) => new Phaser.Game({ type: Phaser.WEBGL, parent, scene: MapScene, backgroundColor: '#152c48', scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' }, banner: false, audio: { noAudio: true }, disableContextMenu: true, antialias: true });

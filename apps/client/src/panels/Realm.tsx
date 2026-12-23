@@ -129,8 +129,9 @@ export function Ranking({ need }: { need: number }) {
   return <ol className="ranks">{ranking(v).map((r) => <li key={r.player} className={r.player === v.me ? 'me' : ''}><span><Dot id={r.player} />{nameOf(v, r.player)}</span><small>{r.provinces} เมือง</small><b>{r.points}</b><i className="meter"><i style={{ width: `${Math.min(100, (r.points / need) * 100)}%`, background: KINGDOMS[v.players[r.player].kingdom].color }} /></i></li>)}</ol>;
 }
 export function SettingsPanel() {
-  const { sound, host, set, leave } = useGame();
+  const { sound, motion, host, set, setMotion, leave } = useGame();
   return <Panel title="ตั้งค่า" onClose={close}><label className="line"><span>เสียงฆ้องเมื่อมีเรื่องด่วน</span><input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /></label>
+    <label className="line"><span>ภาพเคลื่อนไหว <small>ปิดเพื่อประหยัดแบต</small></span><input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /></label>
     <h3>ควบคุมแผนที่</h3><ul className="plain"><li>แตะธงทัพแล้วแตะเมืองปลายทางเพื่อสั่งเดิน</li><li>เมาส์: คลิกขวาที่เมืองเพื่อสั่งเดินทันที</li><li>กด Shift แล้วลากเพื่อเลือกหลายทัพ</li><li>ล้อเมาส์หรือสองนิ้วเพื่อซูม</li></ul>
     <p className="muted">{th.disclaimer}</p><button onClick={leave}>{host?.kind === 'solo' ? 'บันทึกแล้วกลับหน้าแรก' : 'กลับหน้าแรก'}</button></Panel>;
 }

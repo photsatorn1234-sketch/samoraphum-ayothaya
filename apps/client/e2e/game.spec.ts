@@ -66,6 +66,16 @@ test('ย่อทุกส่วนได้ แผงที่ย่อจำ�
   await p.getByRole('button', { name: 'แสดงทุกแถบ' }).click(); await expect(p.locator('.res')).toBeVisible();
   expect(errs).toEqual([]);
 });
+test('ภาพเคลื่อนไหวเล่นตอนพักเวลา และปิดได้ในตั้งค่า', async ({ page: p }) => {
+  const errs = watch(p); await begin(p); await p.waitForTimeout(1500);
+  const still = async () => { const a = await p.screenshot(); await p.waitForTimeout(700); return a.equals(await p.screenshot()); };
+  expect(await still()).toBe(false);
+  const off = p.getByRole('checkbox', { name: /ภาพเคลื่อนไหว/ });
+  await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await off.uncheck(); await p.waitForTimeout(400);
+  expect(await still()).toBe(true);
+  await p.reload(); await begin(p); await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await expect(off).not.toBeChecked();
+  expect(errs).toEqual([]);
+});
 test('เล่นกับเพื่อน: สองคนอยู่ห้องเดียวกันและคุยกันได้', async ({ browser, isMobile }) => {
   test.skip(isMobile, 'ใช้เซิร์ฟเวอร์เดียวกัน ตรวจบนจอใหญ่พอ');
   const open = async (name: string, k: string) => { const p = await (await browser.newContext({ baseURL: 'http://localhost:5173' })).newPage(); await p.goto('/'); await p.getByRole('button', { name: 'เล่นกับเพื่อน' }).click(); await p.getByLabel('ชื่อที่ให้เพื่อนเห็น').fill(name); await p.getByRole('button', { name: 'เข้าเล่น' }).click(); await p.getByRole('radio', { name: k }).click(); return p; };

@@ -15,11 +15,15 @@ export type Folded = Partial<Record<Part, boolean>>;
 const FOLD_KEY = 'samo-folded';
 const readFolded = (): Folded => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Folded; } catch { return {}; } };
 const keepFolded = (f: Folded) => { try { localStorage.setItem(FOLD_KEY, JSON.stringify({ ...f, panel: false })); } catch { /* เบราว์เซอร์ไม่ให้เก็บ ก็แค่ไม่จำ */ } return f; };
+const MOTION_KEY = 'samo-motion';
+/** ค่าเริ่มต้นตามที่เครื่องขอลดภาพเคลื่อนไหว ผู้เล่นเปลี่ยนเองได้ในตั้งค่า */
+const readMotion = () => { let k: string | null = null; try { k = localStorage.getItem(MOTION_KEY); } catch { /* ใช้ค่าของเครื่อง */ } return k ? k === '1' : !matchMedia('(prefers-reduced-motion: reduce)').matches; };
+const showMotion = (on: boolean) => { document.documentElement.classList.toggle('still', !on); return on; };
 export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string };
 type S = {
   host?: Host; view?: PlayerView; clock?: Clock; status?: string; speed: number; pending: number;
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
-  folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
+  motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
   focus?: { id: string; n: number }; sound: boolean; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
@@ -46,7 +50,8 @@ export const useGame = create<S>((set, get) => {
   };
   const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false }); };
   return {
-    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(),
+    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(), motion: showMotion(readMotion()),
+    setMotion: (on) => { try { localStorage.setItem(MOTION_KEY, on ? '1' : '0'); } catch { /* ไม่จำ */ } set({ motion: showMotion(on) }); },
     fold: (k) => set((s) => ({ folded: keepFolded({ ...s.folded, [k]: !s.folded[k] }) })),
     foldAll: (on) => set({ folded: keepFolded({ top: on, nav: on, advisor: on, speed: on, panel: on }) }),
     solo: (o) => begin(soloHost(o === 'load' ? { t: 'load' } : { t: 'new', ...o, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events)),
