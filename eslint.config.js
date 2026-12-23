@@ -1,7 +1,7 @@
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['**/dist/**', '**/node_modules/**', 'packages/shared/src/maps/**'] },
+  { ignores: ['**/.vercel/**', '**/dist/**', '**/node_modules/**', 'packages/shared/src/maps/**'] },
   ...tseslint.configs.recommended,
   {
     // กฎเกมต้องเป็นฟังก์ชันบริสุทธิ์: ห้ามอ่านนาฬิกาเครื่องหรือสุ่มนอก rng ที่ seed ได้

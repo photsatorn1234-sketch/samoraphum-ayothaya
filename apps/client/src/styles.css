@@ -85,3 +85,6 @@ input, select { background: #2a0a0c; border: 1px solid var(--line); border-radiu
   .tree { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+.room.invite { background: rgba(226, 176, 74, 0.13); outline: 1px solid var(--gold); padding: 10px; }
+.room .acts { justify-content: flex-end; }
+.seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 30%; }

@@ -8,6 +8,6 @@ export default defineConfig({
   ],
   webServer: [
     { command: 'pnpm dev --port 5173 --strictPort', url: 'http://localhost:5173', reuseExistingServer: true },
-    { command: 'DATA_DIR=$(mktemp -d) pnpm --filter server start', url: 'http://localhost:3001/health', reuseExistingServer: true },
+    { command: 'DATA_DIR=$(mktemp -d) pnpm --filter server start', url: 'http://127.0.0.1:3001/api/health', reuseExistingServer: true },
   ],
 });

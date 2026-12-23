@@ -3,7 +3,9 @@
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.28.0",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "pnpm --parallel --filter client --filter server dev",
     "dev:client": "pnpm --filter client dev",
@@ -16,7 +18,8 @@
     "test:e2e": "pnpm --filter client e2e",
     "build:map": "tsx scripts/build-map.ts",
     "sim:battle": "tsx scripts/sim-battle.ts",
-    "sim:round": "tsx scripts/sim-round.ts"
+    "sim:round": "tsx scripts/sim-round.ts",
+    "build:vercel": "pnpm --filter client build && node scripts/build-vercel.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -30,6 +33,7 @@
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.18.0",
     "vitest": "^3.0.0",
-    "shared": "workspace:*"
+    "shared": "workspace:*",
+    "esbuild": "^0.25.0"
   }
 }

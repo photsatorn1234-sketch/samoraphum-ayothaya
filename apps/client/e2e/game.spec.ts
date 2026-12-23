@@ -52,6 +52,7 @@ test('เล่นกับเพื่อน: สองคนอยู่ห้
   const open = async (name: string, k: string) => { const p = await (await browser.newContext({ baseURL: 'http://localhost:5173' })).newPage(); await p.goto('/'); await p.getByRole('button', { name: 'เล่นกับเพื่อน' }).click(); await p.getByLabel('ชื่อที่ให้เพื่อนเห็น').fill(name); await p.getByRole('button', { name: 'เข้าเล่น' }).click(); await p.getByRole('radio', { name: k }).click(); return p; };
   const [a, b] = await Promise.all([open('สมชาย', 'กรุงศรีอยุธยา'), open('สมหญิง', 'หงสาวดี')]);
   await a.getByRole('button', { name: 'ตั้งห้อง', exact: true }).click();
+  await expect(a.getByRole('button', { name: 'คัดลอกลิงก์ชวนเพื่อน' })).toBeVisible();
   await b.getByRole('button', { name: 'เข้าร่วม' }).first().click();
   await expect(a.getByText(/สมหญิง/)).toBeVisible({ timeout: 10000 });
   await a.getByRole('button', { name: /เริ่มเลย/ }).click();
@@ -60,4 +61,5 @@ test('เล่นกับเพื่อน: สองคนอยู่ห้
   for (const p of [a, b]) { await p.getByRole('navigation').getByRole('button', { name: 'ข่าว' }).click(); await p.getByRole('tab', { name: 'จดหมายทูต' }).click(); }
   await a.getByLabel('ข้อความ').fill('สวัสดีหงสาวดี'); await a.getByRole('button', { name: 'ส่ง', exact: true }).click();
   await expect(b.getByText('สวัสดีหงสาวดี')).toBeVisible();
+  const t0 = await st<number>(b, 'g.view.time'); await expect.poll(() => st<number>(b, 'g.view.time'), { timeout: 15000 }).toBeGreaterThan(t0);
 });
