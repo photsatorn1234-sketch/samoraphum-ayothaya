@@ -7,6 +7,7 @@ import {
 import { army, fresh, map, sim } from './helpers.ts';
 
 const full = loadMap(JSON.parse(readFileSync(new URL('../src/maps/ayothaya-full.json', import.meta.url), 'utf8')));
+const india = loadMap(JSON.parse(readFileSync(new URL('../src/maps/india.json', import.meta.url), 'utf8')));
 const give = (s: GameState, key: string, over: Partial<PendingEvent> = {}) => { const p = s.players.A, own = provincesOf(s, 'A'); p.event = { id: 'v1', key, at: s.time, expiresAt: s.time + 2 * DAY, size: 1, provinceId: own.find((x) => x.id !== p.capital)!.id, other: 'B', ...over }; return p.event; };
 const flat = (l: Outcome[]): Outcome[] => l.flatMap((o) => (o.k === 'luck' ? [o, ...flat(o.good), ...flat(o.bad)] : [o]));
 
@@ -103,7 +104,7 @@ describe('ภารกิจ', () => {
   it('มีข้อความครบ แต่ละอาณาจักรมีของตัวเองสองอย่าง และเริ่มเกมยังไม่ได้เหรียญ', () => {
     for (const f of FEATS) expect(th.feat[f.id], f.id).toHaveLength(2);
     expect(new Set(FEATS.map((f) => f.id)).size).toBe(FEATS.length); expect(Object.keys(th.feat).length).toBe(FEATS.length);
-    for (const k of Object.keys(LEADER_NAMES) as KingdomId[]) { expect(FEATS.filter((f) => f.kingdom === k)).toHaveLength(2); const v = viewFor(newGame(full, 1, [{ id: 'me', name: 'ฉัน', kingdom: k, control: 'human' }]), full, 'me'); expect(FEATS.filter((f) => featDone(f, v, full)).map((f) => f.id)).toEqual([]); }
+    for (const k of Object.keys(LEADER_NAMES) as KingdomId[]) { const on = full.def.kingdoms.includes(k) ? full : india; expect(FEATS.filter((f) => f.kingdom === k)).toHaveLength(2); const v = viewFor(newGame(on, 1, [{ id: 'me', name: 'ฉัน', kingdom: k, control: 'human' }]), on, 'me'); expect(FEATS.filter((f) => featDone(f, v, on)).map((f) => f.id)).toEqual([]); }
   });
   it('ชนะด้วยล้านนาได้เฉพาะเหรียญล้านนา และแพ้ไม่ได้เหรียญชนะ', () => {
     const s = newGame(full, 1, [{ id: 'me', name: 'ฉัน', kingdom: 'lan', control: 'human' }], 'hard'), done = () => FEATS.filter((f) => featDone(f, viewFor(s, full, 'me'), full)).map((f) => f.id);

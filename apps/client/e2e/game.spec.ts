@@ -346,3 +346,31 @@ test('แตะทรัพยากร: หน้าต่างห้อยล
   await cell.nth(6).click(); await box.getByRole('button', { name: 'ปิดรายละเอียด' }).click(); await expect(box).toHaveCount(0);
   await cell.nth(6).click(); const c = (await p.locator('canvas').boundingBox())!; await p.mouse.click(c.x + 30, c.y + c.height * 0.8); await expect(box).toHaveCount(0); expect(errs).toEqual([]);
 });
+
+test('แผนที่ชมพูทวีป: เลือก เล่น เซฟ เล่นต่อ และกลับแผนที่เดิมได้', async ({ page: p }) => {
+  test.setTimeout(120000);
+  const errs = watch(p); await p.goto('/');
+  await p.getByRole('button', { name: 'ชมพูทวีป' }).click();
+  await expect(p.getByRole('radio', { name: 'โมกุล' })).toHaveAttribute('aria-checked', 'true'); await expect(p.getByRole('radio')).toHaveCount(8); await expect(p.getByRole('radio', { name: 'กรุงศรีอยุธยา' })).toHaveCount(0); await noOverflow(p);
+  await p.getByRole('radio', { name: 'ลังกา' }).click(); await expect(p.locator('.perk')).toContainText('โกฏเฏ');
+  await p.getByRole('button', { name: /^เริ่ม/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 });
+  expect(await st(p, 'g.view.players.me.kingdom')).toBe('slk'); expect(await st(p, 'Object.keys(g.view.provinces).length')).toBeGreaterThan(200);
+  for (const n of ['การทูต', 'การค้า', 'อันดับ']) { await p.getByRole('navigation').getByRole('button', { name: n }).click(); await expect(p.locator('.panel h2')).toBeVisible(); await noOverflow(p); await p.getByRole('button', { name: 'ปิด', exact: true }).click(); }
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); });
+  await expect(p.locator('.panel h2')).toContainText('โกฏเฏ'); await p.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await p.getByRole('button', { name: 'เร็ว', exact: true }).click(); await expect.poll(() => st<number>(p, 'g.view.time'), { timeout: 40000 }).toBeGreaterThan(1440);
+  await p.evaluate(() => (window as unknown as W).game.getState().open('settings')); await p.getByRole('button', { name: /บันทึกแล้วกลับ/ }).click();
+  await p.waitForTimeout(500); await p.reload();
+  // หน้าแรกเปิดที่แผนที่เดิม แต่เซฟต้องพากลับไปชมพูทวีป
+  await p.getByRole('button', { name: /เล่นต่อ.*ลังกา.*ชมพูทวีป/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 });
+  expect(await st(p, 'g.view.players.me.kingdom')).toBe('slk'); await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); }); await expect(p.locator('.panel h2')).toContainText('โกฏเฏ');
+  await p.evaluate(() => (window as unknown as W).game.getState().open('settings')); await p.getByRole('button', { name: /บันทึกแล้วกลับ/ }).click();
+  await p.getByRole('radio', { name: 'กรุงศรีอยุธยา' }).click(); await p.getByRole('button', { name: /^เริ่ม/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 });
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); }); await expect(p.locator('.panel h2')).toContainText('อยุธยา');
+  expect(errs).toEqual([]);
+});
+test('โหลดแผนที่ใหม่ไม่ได้: บอกผู้เล่น และแผนที่เดิมยังเล่นได้', async ({ page: p }) => {
+  await p.route(/india\.json/, (r) => r.abort()); await p.goto('/');
+  await p.getByRole('button', { name: 'ชมพูทวีป' }).click(); await expect(p.getByRole('alert')).toContainText('โหลดแผนที่ไม่สำเร็จ');
+  await p.getByRole('button', { name: /^เริ่ม/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(p, 'g.view.players.me.kingdom')).toBe('ayu');
+});

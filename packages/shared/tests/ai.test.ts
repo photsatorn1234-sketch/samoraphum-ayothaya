@@ -19,3 +19,17 @@ it('AI ตัดสินใจจาก view เท่านั้น: ข้�
   t.players['ai-pat'].stock.coin = 99999; for (const a of Object.values(t.armies)) if (a.owner === 'ai-pat' && !seen.has(a.at)) a.groups = g.mkGroups({ warElephant: 50 });
   expect(g.think(g.viewFor(t, map, 'ai-ayu'), map, g.createRng(1))).toEqual(g.think(v, map, g.createRng(1)));
 });
+
+const india = g.loadMap(JSON.parse(readFileSync(new URL('../src/maps/india.json', import.meta.url), 'utf8')));
+it('แผนที่ชมพูทวีป: 8 อาณาจักรใหม่ อาณาจักรละ 10 เมือง มีข้าว ไม้ เหล็กครบ และเกาะลังกาถึงได้ทางทะเลเท่านั้น', () => {
+  expect(india.def.kingdoms).toHaveLength(8); expect(india.def.kingdoms.filter((k) => map.def.kingdoms.includes(k))).toEqual([]);
+  expect(new Set(india.def.provinces.map((p) => p.name)).size).toBe(india.def.provinces.length);
+  for (const k of india.def.kingdoms) { const p = india.def.provinces.filter((x) => x.coreOf === k); expect(p, k).toHaveLength(10); expect(p.filter((x) => x.isCapitalOf === k), k).toHaveLength(1); for (const r of ['rice', 'timber', 'iron']) expect(p.some((x) => x.resources.includes(r as g.ResourceKey)), `${k} ${r}`).toBe(true); }
+  const lanka = new Set(india.def.provinces.filter((p) => p.coreOf === 'slk').map((p) => p.id));
+  for (const e of india.def.edges) if (lanka.has(e.a) !== lanka.has(e.b)) expect(e.kind).toBe('sea');
+});
+it('แผนที่ชมพูทวีป: AI เล่นรอบสั้นจนจบโดย state สมบูรณ์ และลังกาข้ามทะเลไปยึดเมืองได้', () => {
+  let s = g.newGame(india, 3, [], 'normal', 'short'), crossed = false;
+  while (!s.result && g.toGameDay(s.time) < 30) { s = g.advance(s, india, s.time + g.DAY); crossed ||= Object.values(s.provinces).some((p) => p.owner === 'ai-slk' && g.isCaptured(india, s, p)); }
+  expect(s.result).toBeTruthy(); expect(crossed).toBe(true); expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+});

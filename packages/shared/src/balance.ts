@@ -65,6 +65,14 @@ export const KINGDOMS: Record<KingdomId, { effects: Effect[]; color: string; sta
   kam: { effects: [m('production.coin', 0.85), m('speed.boat', 1.1), m('cost.raftBoat', 0.8)], color: '#a8552a' },
   nst: { effects: [m('production.rice', 1.2), m('production.coin', 1.4), m('buildTime.temple', 0.7)], color: '#1f8a94', startBuildings: { market: 1, shipyard: 2 }, startResearch: ['galley'], startUnits: { warGalley: 3, swordsman: 5, archer: 4 } },
   pat: { effects: [m('foreign.price', 1.15), m('production.coin', 1.4), m('production.rice', 2), m('manpower', 1.2), m('combat.coast', 1.2)], color: '#8c2f5c', startBuildings: { market: 1, walls: 3, shipyard: 2 }, startResearch: ['galley'], startUnits: { warGalley: 3, swordsman: 6, archer: 5 } },
+  mug: { effects: [m('production.rice', 1.1)], color: '#b04a3a' },
+  raj: { effects: [m('production.iron', 1.2), m('production.rice', 1.35), m('production.coin', 1.3)], color: '#c98a1d', startBuildings: { walls: 3 }, startUnits: { cavalry: 3 } },
+  guj: { effects: [m('production.coin', 1.2), m('production.rice', 1.1), m('foreign.price', 1.15)], color: '#2f7d5b', startBuildings: { market: 1 } },
+  ahm: { effects: [m('combat.mountain', 1.15), m('production.rice', 1.15), m('production.coin', 1.1)], color: '#6d3f86' },
+  gol: { effects: [m('production.iron', 1.15), m('production.coin', 1.05)], color: '#1f8a94' },
+  vij: { effects: [m('production.elephant', 1.25), m('production.rice', 1.15), m('production.coin', 1.15)], color: '#a8552a' },
+  ben: { effects: [m('production.rice', 1.15), m('production.coin', 1.07), m('speed.boat', 1.1)], color: '#2d68a8', startBuildings: { shipyard: 1 } },
+  slk: { effects: [m('combat.coast', 1.1)], color: '#8c2f5c', startBuildings: { market: 1, shipyard: 2 }, startResearch: ['galley'], startUnits: { warGalley: 2, swordsman: 2, archer: 2 } },
 };
 
 const r = (key: ResearchKey, branch: ResearchBranch, tier: 1 | 2 | 3 | 4, effects: Effect[]): ResearchDef =>
@@ -150,7 +158,7 @@ export const B = {
   victory: { solo: 0.5, coalition: 0.65, easeFrom: 18, easePerDay: 0.0145, floor: 0.14, lastDay: 60, absentDays: 3 },
   /** รอบสั้น: tempo ย่นกำหนดเวลาทุกอย่างของรอบ (วันจบ พักรบ ตำรา ความใจร้อนของ AI) | stock, manpower: ส่วนที่เพิ่มจากปกติ | army: กองเสริมในเมืองหลวง
    *  boost: ตัวคูณของทุนเสริมต่ออาณาจักร รอบสั้นวัดกันที่ช่วงแรก คนที่มีเมืองอิสระรอบตัวมากจึงได้น้อย */
-  short: { tempo: 2.5, floor: 0.125, stock: 0.8, manpower: 0.6, boost: { ayu: 0.3, hon: 2, ava: 1.5, lan: 1.9, lxg: 0.4, kam: 0.55, nst: 3.2, pat: 0 } as Record<KingdomId, number>, army: { levy: 5, swordsman: 3, archer: 3 } as Partial<Record<UnitKey, number>>, events: { firstDay: 2, gapMin: 2, gapMax: 3 } },
+  short: { tempo: 2.5, floor: 0.125, stock: 0.8, manpower: 0.6, boost: { ayu: 0.3, hon: 2, ava: 1.5, lan: 1.9, lxg: 0.4, kam: 0.55, nst: 3.2, pat: 0, mug: 2, raj: 1.1, guj: 0.9, ahm: 1.8, gol: 1.6, vij: 0.7, ben: 0.75, slk: 0.7 } as Record<KingdomId, number>, army: { levy: 5, swordsman: 3, archer: 3 } as Partial<Record<UnitKey, number>>, events: { firstDay: 2, gapMin: 2, gapMax: 3 } },
   fog: { cavalrySight: 2, armySight: 1, approx: [6, 15] },
   ai: { thinkHours: { easy: 6, normal: 3, hard: 2 } as Record<Difficulty, number>, risk: { easy: 1.7, normal: 1.35, hard: 1.2 } as Record<Difficulty, number>, reserveDays: 3, grace: { easy: 12, normal: 8, hard: 6 } as Record<Difficulty, number>, planDays: 6 },
 };

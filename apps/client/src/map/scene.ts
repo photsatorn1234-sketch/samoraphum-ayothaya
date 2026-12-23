@@ -9,7 +9,7 @@ import { contains, paintBase, paintPolitical, politicalKey } from './paint.ts';
 type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; who: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; boat: boolean; seed: number };
 type Path = { pts: { x: number; y: number }[]; col: number; a: number };
 const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color;
-const def = map.def;
+let def = map.def;
 const HULL = [[-17, -4], [-10, 1], [10, 1], [17, -4], [12, 7], [-12, 7]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
 
 export class MapScene extends Phaser.Scene {
@@ -223,4 +223,4 @@ export class MapScene extends Phaser.Scene {
     return out;
   }
 }
-export const startMap = (parent: HTMLElement) => new Phaser.Game({ type: Phaser.WEBGL, parent, scene: MapScene, backgroundColor: '#152c48', scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' }, banner: false, audio: { noAudio: true }, disableContextMenu: true, antialias: true });
+export const startMap = (parent: HTMLElement) => { def = map.def; return new Phaser.Game({ type: Phaser.WEBGL, parent, scene: MapScene, backgroundColor: '#152c48', scale: { mode: Phaser.Scale.RESIZE, width: '100%', height: '100%' }, banner: false, audio: { noAudio: true }, disableContextMenu: true, antialias: true }); };

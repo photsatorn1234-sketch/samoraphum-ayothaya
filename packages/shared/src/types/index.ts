@@ -5,7 +5,8 @@ export type ArmyId = string;
 /** นาทีในเกมนับจากเริ่มรอบ */
 export type GameTime = number;
 
-export type KingdomId = 'ayu' | 'hon' | 'ava' | 'lan' | 'lxg' | 'kam' | 'nst' | 'pat';
+export type KingdomId = 'ayu' | 'hon' | 'ava' | 'lan' | 'lxg' | 'kam' | 'nst' | 'pat'
+  | 'mug' | 'raj' | 'guj' | 'ahm' | 'gol' | 'vij' | 'ben' | 'slk';
 export type Terrain = 'lowland' | 'forest' | 'mountain' | 'coast' | 'sea';
 export type ResourceKey = 'rice' | 'timber' | 'iron' | 'elephant' | 'gunpowder' | 'forestGoods' | 'coin';
 export type Stock = Record<ResourceKey, number>;

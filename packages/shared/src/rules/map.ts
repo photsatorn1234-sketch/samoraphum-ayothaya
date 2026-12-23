@@ -3,7 +3,7 @@ import type { Edge, MapDef, Province, ProvinceId, EdgeKind } from '../types/inde
 
 const pt = z.object({ x: z.number(), y: z.number() });
 const res = z.enum(['rice', 'timber', 'iron', 'elephant', 'gunpowder', 'forestGoods', 'coin']);
-const kid = z.enum(['ayu', 'hon', 'ava', 'lan', 'lxg', 'kam', 'nst', 'pat']);
+const kid = z.enum(['ayu', 'hon', 'ava', 'lan', 'lxg', 'kam', 'nst', 'pat', 'mug', 'raj', 'guj', 'ahm', 'gol', 'vij', 'ben', 'slk']);
 const mapSchema = z.object({
   id: z.string(), width: z.number(), height: z.number(),
   provinces: z.array(z.object({

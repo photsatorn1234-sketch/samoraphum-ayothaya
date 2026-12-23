@@ -1,7 +1,7 @@
-/** รัน AI 8 ตัวเต็มรอบ: pnpm sim:round [จำนวนรอบ] [seed เริ่ม] [short] */
+/** รัน AI 8 ตัวเต็มรอบ: pnpm sim:round [จำนวนรอบ] [seed เริ่ม] [short|full] [ayothaya-full|india] */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { DAY, boatsOf, advance, loadMap, newGame, th, toGameDay, type BuildingKey, type UnitKey } from 'shared';
-const map = loadMap(JSON.parse(readFileSync(new URL('../packages/shared/src/maps/ayothaya-full.json', import.meta.url), 'utf8')));
+const map = loadMap(JSON.parse(readFileSync(new URL(`../packages/shared/src/maps/${process.argv[5] ?? 'ayothaya-full'}.json`, import.meta.url), 'utf8')));
 const rounds = Number(process.argv[2] ?? 20), seed0 = Number(process.argv[3] ?? 1);
 const sea = { ศึกทางน้ำ: 0, ปิดปากน้ำ: 0, ยึดทางน้ำ: 0 }, built: Record<string, number> = {};
 const wins: Record<string, number> = {}, days: number[] = [], units: Partial<Record<UnitKey, number>> = {}, rows: string[] = ['seed,winner,reason,day,top,captures,longestDeficitHours'];

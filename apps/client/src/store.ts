@@ -1,5 +1,4 @@
-import { fill, loadMap, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
-import mapJson from 'shared/maps/ayothaya-full.json';
+import { fill, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
 import { SPEEDS } from './net/connection.ts';
@@ -9,9 +8,12 @@ import { soloHost } from './net/solo.ts';
 import { sync, syncMedals } from './net/account.ts';
 import { keepMedals, readMedals, type Medals } from './medals.ts';
 import { armsAt, corpsOf } from './forces.ts';
+import { HOME, fetchMap } from './regions.ts';
+import { readSave } from './net/save.ts';
 import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
 
-export const map = loadMap(mapJson);
+/** แผนที่ของเกมที่เปิดอยู่ เปลี่ยนเฉพาะตอนเริ่มหรือเปิดเกม ค่าที่คำนวณจากแผนที่จึงห้ามเก็บไว้ระดับไฟล์ */
+export let map = HOME;
 export type ProvinceTab = 'info' | 'build' | 'recruit';
 export type Panel = 'guide' | 'research' | 'diplomacy' | 'trade' | 'spies' | 'news' | 'rank' | 'settings';
 /** ส่วนของหน้าจอที่ย่อได้ จำไว้ในเครื่อง ยกเว้นแผงข้อมูลซึ่งเริ่มแบบเต็มเสมอ */
@@ -40,7 +42,7 @@ type S = {
   /** เหตุการณ์ที่ย่อไว้ก่อน */ later?: string; /** เวลาจริงที่เริ่มหรือกลับมาเล่นรอบนี้ */ began: number; rankTab: 'rank' | 'feats'; medals: Medals; award: (ids: string[]) => void;
   provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
-  solo: (o: { kingdom: KingdomId; difficulty: Difficulty; pace?: Pace } | 'load') => void; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
+  solo: (o: { kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; mapId?: string } | 'load') => Promise<void>; /** กำลังเปิดแผนที่ของเกม */ opening: boolean; /** เปิดเกมไม่ได้ แสดงที่หน้าแรก */ openError?: string; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string, tab?: ProvinceTab) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
   look: (id: string) => void; toast: (t: Omit<Toast, 'id'>) => void; drop: (id: string) => void; set: (p: Partial<S>) => void;
@@ -93,7 +95,7 @@ export const useGame = create<S>((set, get) => {
   };
   const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined, later: undefined, began: Date.now() }); host.setBrain?.(get().brain); };
   return {
-    began: 0, rankTab: 'rank', medals: readMedals(),
+    began: 0, opening: false, rankTab: 'rank', medals: readMedals(),
     award: (ids) => {
       const v = get().view!, fresh = ids.filter((id) => !get().medals[id]);
       if (!fresh.length) return;
@@ -111,8 +113,16 @@ export const useGame = create<S>((set, get) => {
     setMotion: (on) => { try { localStorage.setItem(MOTION_KEY, on ? '1' : '0'); } catch { /* ไม่จำ */ } set({ motion: showMotion(on) }); },
     fold: (k) => set((s) => ({ folded: keepFolded({ ...s.folded, [k]: !s.folded[k] }) })),
     foldAll: (on) => set({ folded: keepFolded({ top: on, nav: on, advisor: on, speed: on, panel: on }) }),
-    solo: (o) => begin(soloHost(o === 'load' ? { t: 'load' } : { t: 'new', ...o, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events)),
-    online: (id) => begin(onlineHost(id, events)),
+    solo: async (o) => {
+      if (get().opening) return;
+      set({ opening: true, openError: undefined });
+      try {
+        const m = await fetchMap(o === 'load' ? (await readSave())?.state.mapId ?? HOME.def.id : o.mapId ?? HOME.def.id);
+        map = m;
+        begin(soloHost(o === 'load' ? { t: 'load', map: m.def } : { t: 'new', map: m.def, kingdom: o.kingdom, difficulty: o.difficulty, pace: o.pace, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events));
+      } catch (e) { console.warn('map', e); set({ openError: 'เปิดแผนที่ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง' }); } finally { set({ opening: false }); }
+    },
+    online: (id) => { map = HOME; begin(onlineHost(id, events)); },
     leave: () => { setScene({ play: false, battle: false }); const closing = Promise.resolve(get().host?.close()); set({ closing, host: undefined, view: undefined, status: undefined }); void closing.then(sync); },
     send: async (c) => {
       const h = get().host;
