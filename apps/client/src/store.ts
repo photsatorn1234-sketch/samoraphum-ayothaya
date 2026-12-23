@@ -6,6 +6,7 @@ import { SPEEDS } from './net/connection.ts';
 import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
+import { armsAt, corpsOf } from './forces.ts';
 import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
 
 export const map = loadMap(mapJson);
@@ -29,7 +30,7 @@ type S = {
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
   brain?: BrainConfig; brainStatus?: BrainStatus; setBrain: (c?: BrainConfig) => void; letters: number; letterFrom?: string; newsTab: NewsTab;
   trails: boolean; setTrails: (on: boolean) => void; motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
-  focus?: { id: string; n: number }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
+  focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
@@ -40,10 +41,10 @@ export const notifyText = (n: GameNotification) => fill(th.notify[n.kind], n.par
 
 /** เสียงของเหตุการณ์ที่เกิดกับเรา และเสียงตอบรับคำสั่ง */
 const CUE: Partial<Record<GameNotification['kind'], Sfx>> = {
-  buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'gong', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
+  buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', floodSoon: 'storm', mercLeft: 'deny', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'burn', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
   warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon',
 };
-const LOUD: Sfx[] = ['blockade', 'war', 'lost', 'taken', 'gong', 'win', 'lose'];
+const LOUD: Sfx[] = ['blockade', 'burn', 'war', 'lost', 'taken', 'gong', 'win', 'lose'];
 const SENT: Partial<Record<Command['type'], Sfx>> = { moveArmy: 'march', recruit: 'recruit', build: 'build', research: 'page', chat: 'page', propose: 'page', portTrade: 'coin', placeOrder: 'coin', sendVoyage: 'arrive', hireSpy: 'spy', moveSpy: 'spy', startMission: 'spy', mergeArmies: 'recruit', splitArmy: 'recruit' };
 export const useGame = create<S>((set, get) => {
   let last = '';
@@ -62,12 +63,15 @@ export const useGame = create<S>((set, get) => {
       // เรื่องสำคัญที่สุดในรอบนี้ได้เสียงก่อน เปิดได้ไม่เกินสองเสียงพร้อมกัน
       const cues = [...new Set(fresh.map((n) => (n.kind === 'relationChanged' && warsOf(view, view.me).length < warsOf(s.view!, view.me).length ? 'peace' : CUE[n.kind])).filter((x): x is Sfx => !!x))];
       if (urgent && urgent.id !== last) { last = urgent.id; if (!cues.some((c) => LOUD.includes(c))) cues.unshift('gong'); }
+      const has = (...k: GameNotification['kind'][]) => fresh.some((n) => k.includes(n.kind)), tone = has('cityLost', 'warDeclared', 'attacked', 'rebellion') ? 'bad' : has('cityTaken', 'battleWon', 'researchDone') ? 'good' : undefined;
+      if (tone) set({ edge: { n: (s.edge?.n ?? 0) + 1, tone } });
+      if (s.view && toGameDay(view.time) > toGameDay(s.view.time) && !cues.length) play('dawn');
       if (mail.length) cues.push('letter');
       cues.sort((a, b) => Number(LOUD.includes(b)) - Number(LOUD.includes(a))).slice(0, 2).forEach(play);
       const over = !!view.result || view.players[view.me].eliminatedAt !== undefined, was = !!s.view && (!!s.view.result || s.view.players[view.me].eliminatedAt !== undefined);
       if (over && s.view && !was) play(view.result?.winners.includes(view.me) ? 'triumph' : 'fall');
       const fights = Object.values(view.armies).filter((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]).map((a) => a.at);
-      setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && fights.length > 0, naval: fights.some((id) => map.byId[id].terrain === 'sea' || view.battles[id].naval), season: season(toGameDay(view.time)) });
+      setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && fights.length > 0, naval: fights.some((id) => map.byId[id].terrain === 'sea' || view.battles[id].naval), arms: [...new Set(fights.flatMap((id) => armsAt(view, id)))].join(), season: season(toGameDay(view.time)) });
       // โหมดคนเดียว: ถูกโจมตีหรือเสียเมืองให้ลดความเร็วลงเพื่อให้ทันตัดสินใจ
       if (urgent && ['attacked', 'cityLost', 'warDeclared', 'blockaded'].includes(urgent.kind) && s.speed === 3 && s.host?.kind === 'solo') get().setSpeed(1);
     },
@@ -78,7 +82,7 @@ export const useGame = create<S>((set, get) => {
       const brain = { ...s.brain, spent: brainStatus.spent }; keepBrain(brain); return { brainStatus, brain };
     }),
   };
-  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined }); host.setBrain?.(get().brain); };
+  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined }); host.setBrain?.(get().brain); };
   return {
     speed: 0, pending: 0, armies: [], toasts: [], audio: readAudio(), endSeen: false,
     setAudio: (p) => { const audio = { ...get().audio, ...p }; setAudio(audio); set({ audio }); }, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(), brain: readBrain(), letters: 0, newsTab: 'news',
@@ -97,15 +101,16 @@ export const useGame = create<S>((set, get) => {
       const a = await h.send(c);
       set((s) => ({ pending: s.pending - 1 }));
       const cue = a.ok ? SENT[c.type] : 'deny'; if (cue) play(cue);
+      const mover = a.ok && c.type === 'moveArmy' ? get().view?.armies[c.armyId] : undefined; if (mover) play(corpsOf(mover));
       if (!a.ok) get().toast({ text: a.error ?? th.err.invalid, tone: 'error' });
       return a.ok;
     },
-    setSpeed: (i) => { get().host?.setRate?.(SPEEDS[i].rate); set({ speed: i }); },
-    pickProvince: (id) => set({ province: id, armies: [], target: undefined, panel: undefined }),
-    pickArmies: (ids, add) => set((s) => ({ armies: add ? [...new Set([...s.armies, ...ids])] : ids, province: undefined, target: undefined, panel: undefined })),
-    setTarget: (target) => set({ target }),
+    setSpeed: (i) => { get().host?.setRate?.(SPEEDS[i].rate); if (i !== get().speed) play(i ? 'run' : 'pause'); set({ speed: i }); },
+    pickProvince: (id) => { if (id) play(map.byId[id].terrain === 'sea' ? 'water' : 'tap'); set({ province: id, armies: [], target: undefined, panel: undefined }); },
+    pickArmies: (ids, add) => { const a = get().view?.armies[ids[0]]; if (a) play(corpsOf(a)); set((s) => ({ armies: add ? [...new Set([...s.armies, ...ids])] : ids, province: undefined, target: undefined, panel: undefined })); },
+    setTarget: (target) => { if (target) play('tap'); set({ target }); },
     // กดเมนูคือขอดูแผง จึงขยายให้เสมอ กดซ้ำตอนแผงเต็มอยู่คือปิด
-    open: (panel) => set((s) => ({ panel: s.panel === panel && !s.folded.panel ? undefined : panel, folded: { ...s.folded, panel: false }, province: undefined, armies: [], target: undefined })),
+    open: (panel) => { play('open'); set((s) => ({ panel: s.panel === panel && !s.folded.panel ? undefined : panel, folded: { ...s.folded, panel: false }, province: undefined, armies: [], target: undefined })); },
     look: (id) => set((s) => ({ focus: { id, n: (s.focus?.n ?? 0) + 1 } })),
     toast: (t) => { const id = `t${++tid}`; set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== t.text), { ...t, id }].slice(-4) })); setTimeout(() => get().drop(id), t.tone === 'urgent' ? 9000 : 5000); },
     drop: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

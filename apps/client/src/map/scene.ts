@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { KINGDOMS, NEUTRAL, REBELS, boatsOf, findPath, positionAt, th, unitCount, type Army, type Province } from 'shared';
+import { KINGDOMS, NEUTRAL, REBELS, boatsOf, findPath, positionAt, season, th, toGameDay, unitCount, type Army, type Province } from 'shared';
+import { thunder } from '../sound.ts';
 import { gameNow, map, useGame } from '../store.ts';
 import { Fx, isNaval } from './fx.ts';
 import { Trails } from './trails.ts';
@@ -27,6 +28,7 @@ export class MapScene extends Phaser.Scene {
   private trails!: Trails;
   private paths: Path[] = [];
   private waved = 0;
+  private stormAt = 0;
 
   constructor() { super('map'); }
   create() {
@@ -117,6 +119,7 @@ export class MapScene extends Phaser.Scene {
     if (hit) { const a = s.view.armies[hit]; if (a.owner === s.view.me) { s.pickArmies([hit], (p.event as MouseEvent).shiftKey); return; } }
     const prov = this.provinceAt(w.x, w.y);
     if (!prov) return;
+    if (s.motion) this.fx.tap(w.x, w.y, prov.terrain === 'sea');
     if (s.armies.length) {
       if (p.rightButtonReleased()) { for (const id of s.armies) void s.send({ type: 'moveArmy', armyId: id, target: prov.id }); s.setTarget(undefined); return; }
       const only = s.view.armies[s.armies[0]];
@@ -177,13 +180,15 @@ export class MapScene extends Phaser.Scene {
         const a = v.armies[id]; if (!a) continue;
         const p = positionAt(map, a, now);
         let dx = 0, dy = 0;
-        if (!a.leg) { const n = (stack[a.at] = (stack[a.at] ?? -1) + 1); dx = (n * 13 - 4) / z; dy = ((n % 2) * 7 - 6) / z; if (v.battles[a.at] && isNaval(v, a.at)) { const side = v.battles[a.at].att.owners.includes(a.owner) ? -1 : 1; dx = (side * (24 + n * 5)) / z; } }
+        if (!a.leg) { const n = (stack[a.at] = (stack[a.at] ?? -1) + 1); dx = (n * 13 - 4) / z; dy = ((n % 2) * 7 - 6) / z; if (v.battles[a.at]) { const left = v.battles[a.at].att.owners.includes(a.owner); dx = ((left ? -44 : 24) + (left ? -1 : 1) * n * 5) / z; } }
         f.who.setVisible(!!a.leg && a.owner !== v.me && z > 0.6);
         f.box.setPosition(p.x + dx, p.y + dy).setScale(1 / z);
       }
       for (const { p, t } of this.labels) { const on = p.points === 10 || (p.points === 5 && z > 0.65) || (p.terrain === 'sea' ? z > 0.8 : z > 1.2); t.setVisible(on); if (on) t.setScale(1 / z).setY(p.center.y + (p.terrain === 'sea' ? 0 : (p.points === 10 ? 3 : 2) + 3 / z)); }
       this.paths = this.routes(v, now); if (!s.motion) this.dashes(z, 0);
     }
+    // ฟ้าแลบก่อน แล้วฟ้าร้องตามมา
+    if (this.time.now > this.stormAt) { const rain = season(toGameDay(now)); if (this.stormAt && rain !== 'dry' && !document.hidden) { if (s.motion) this.fx.lightning(); thunder(0.7); } this.stormAt = this.time.now + (rain === 'flood' ? 9000 : 18000) * (0.7 + Math.random()); }
     if (s.trails) this.trails.draw(v, now, s.motion);
     if (s.motion) {
       this.fx.draw(v, now); this.dashes(z, this.time.now / 45);

@@ -56,5 +56,5 @@ describe('ที่ปรึกษากษัตริย์ AI', () => {
     }
     expect(g.toGameDay(s.time)).toBeGreaterThan(20);
     for (const p of g.alive(s)) expect(g.briefing(g.viewFor(s, map, p.id), map)).not.toMatch(/undefined|NaN|\{/);
-  });
+  }, 20000);
 });

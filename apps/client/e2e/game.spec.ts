@@ -195,3 +195,34 @@ test('สิ่งก่อสร้างแยกหมวด ลงเรื�
   await p.evaluate(() => (window as unknown as W).game.getState().open('rank')); await expect(p.getByText(/คะแนนที่ต้องใช้จะลดลงทุกวัน/)).toBeVisible();
   expect(errs).toEqual([]);
 });
+test('เอฟเฟ็คศึกและเหตุการณ์ขึ้นบนแผนที่ ปิดภาพเคลื่อนไหวแล้วหายหมด', async ({ page: p }) => {
+  const errs = watch(p); await begin(p);
+  const put = (o: { kinds?: string[]; battle?: boolean }) => p.evaluate((x) => {
+    const store = (window as unknown as W).game, g = store.getState(), v = structuredClone(g.view), cap = v.players.me.capital; g.foldAll(true);
+    for (const [i, k] of (x.kinds ?? []).entries()) v.notifications.push({ id: `${k}${i}${Date.now()}`, playerId: 'me', kind: k, priority: 'normal', params: { building: 'ตลาด', level: 2, unit: 'ช้างศึก', count: 3 }, provinceId: cap, createdAt: v.time });
+    if (x.battle) {
+      const own = Object.values<any>(v.armies).filter((a) => a.owner === 'me')[0], at = Object.values<any>(v.provinces).find((q) => !q.owner && !q.hidden && !q.id.startsWith('p19') && Object.values<any>(v.armies).some((a) => a.at === q.id)).id;
+      own.at = at; own.groups = ['archer', 'musketeer', 'cannon', 'cavalry', 'warElephant'].map((key) => ({ key, count: 2, hpPool: 40 })); const side = (o: string) => ({ owners: [o], start: { levy: 3 }, losses: {} });
+      v.battles[at] = { id: 'b', provinceId: at, startedAt: v.time, rounds: 3, defender: 'neutral', att: side('me'), def: side('neutral') }; g.look(at);
+    } else g.look(cap);
+    store.setState({ view: v });
+  }, o);
+  const snap = async (n: string, ms: number) => { await p.waitForTimeout(ms); await p.screenshot({ path: test.info().outputPath(`${n}.png`) }); };
+  await put({ battle: true }); await snap('melee', 1300);
+  await put({ kinds: ['cityTaken', 'buildDone'] }); await snap('won', 900); await p.waitForTimeout(6000);
+  await put({ kinds: ['cityLost', 'recruitDone'] }); await snap('lost', 700); await p.waitForTimeout(6000);
+  await put({ kinds: ['researchDone', 'warDeclared'] }); await snap('lotus', 800);
+  // ปิดกลางคัน คำลอยและไฟต้องหายไปทันที ภาพนิ่งสนิท
+  await put({ kinds: ['cityTaken', 'cityLost'], battle: true }); await p.waitForTimeout(300); await p.evaluate(() => (window as unknown as W).game.getState().setMotion(false)); await p.waitForTimeout(5500);
+  const a = await p.screenshot(); await p.waitForTimeout(600); expect(a.equals(await p.screenshot())).toBe(true); await noOverflow(p);
+  expect(errs).toEqual([]);
+});
+test('เสียงเอฟเฟ็คทุกตัวได้ยินและไม่แตก', async ({ page: p }) => {
+  await p.goto('/');
+  // เสียงทุกตัวต้องได้ยินและไม่แตก เรนเดอร์แบบออฟไลน์
+  const levels = await p.evaluate(async () => {
+    const m = await import('/src/sound.ts' as string), names = Object.keys(m.createKit(new OfflineAudioContext(1, 100, 44100)).S), out: Record<string, number> = {};
+    for (const n of names) { const c = new OfflineAudioContext(1, 44100 * 4, 44100); m.createKit(c).S[n](c.destination, 0.01); const d = (await c.startRendering()).getChannelData(0); let k = 0; for (const x of d) k = Math.max(k, Math.abs(x)); out[n] = Number(k.toFixed(3)); } return out;
+  });
+  for (const [k, x] of Object.entries(levels)) { expect(x, k).toBeGreaterThan(0.02); expect(x, k).toBeLessThan(1.6); }
+});

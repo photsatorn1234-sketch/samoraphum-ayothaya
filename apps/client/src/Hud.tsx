@@ -58,13 +58,13 @@ function End() {
   const v = useView(), seen = useGame((s) => s.endSeen), { set, leave } = useGame.getState(), r = v.result, out = v.players[v.me].eliminatedAt !== undefined;
   if (seen || (!r && !out)) return null;
   const won = r?.winners.includes(v.me);
-  return <div className="modal"><div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถึงคะแนนครองแผ่นดินก่อนใคร' : 'สหพันธมิตรถึงคะแนนครองแผ่นดินร่วมกัน'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><Ranking need={pointsToWin(map, toGameDay(v.time))} /><div className="acts"><button className="main" onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
+  return <div className="modal">{won && <div className="petals" aria-hidden>{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-((i * 0.83) % 7)}s`, animationDuration: `${6 + (i % 5)}s`, scale: String(0.7 + (i % 4) * 0.2) }} />)}</div>}<div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถึงคะแนนครองแผ่นดินก่อนใคร' : 'สหพันธมิตรถึงคะแนนครองแผ่นดินร่วมกัน'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><Ranking need={pointsToWin(map, toGameDay(v.time))} /><div className="acts"><button className="main" onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
 }
 const PANELS: Record<Panel, () => ReactNode> = { research: ResearchPanel, diplomacy: DiplomacyPanel, trade: TradePanel, spies: SpiesPanel, news: NewsPanel, rank: RankPanel, settings: SettingsPanel };
 export function Hud() {
-  const { province, armies, panel, status, pending, folded } = useGame(), v = useView(), P = panel && PANELS[panel];
+  const { province, armies, panel, status, pending, folded, edge } = useGame(), v = useView(), P = panel && PANELS[panel];
   return <div className={`hud ${province || armies.length || panel ? (folded.panel ? 'tucked' : 'busy') : ''} ${folded.top ? 'topfold' : ''} ${folded.nav ? 'navfold' : ''}`}>
-    <TopBar /><Toasts /><Advisor />
+    {edge && <i key={edge.n} className={`edge ${edge.tone}`} aria-hidden />}<TopBar /><Toasts /><Advisor />
     {P && <P />}{province && <ProvincePanel key={province} id={province} />}{armies.length > 0 && <ArmyPanel key={armies.join()} ids={armies} />}
     <MoveBar /><Speed /><NavBar />
     {status && <p className="status">{status}</p>}{pending > 0 && useGame.getState().host?.kind === 'online' && <p className="status">กำลังส่งคำสั่ง</p>}

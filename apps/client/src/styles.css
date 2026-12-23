@@ -131,3 +131,11 @@ button { transition: scale 0.1s, border-color 0.15s, background-color 0.15s; } b
 .brain form { display: grid; gap: 10px; } .brain .field { display: grid; gap: 4px; } .brain .field input { width: 100%; min-width: 0; } .brain fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; } .brain fieldset label { display: flex; gap: 8px; align-items: center; min-height: 32px; } .brain input[type='radio'] { width: 20px; min-height: 20px; accent-color: var(--gold); flex: none; } .brain .acts { flex-wrap: wrap; }
 
 .volume input[type='range'] { flex: 0 1 180px; padding: 0; background: none; border: 0; accent-color: var(--gold); } .volume input:disabled { opacity: 0.4; }
+
+/* เรื่องใหญ่: ขอบจอวาบครั้งเดียว ไม่บังการกด */
+.hud > .edge { position: absolute; inset: 0; pointer-events: none; opacity: 0; animation: edge 1.5s ease-out; } .edge.bad { box-shadow: inset 0 0 110px 26px rgba(216, 64, 42, 0.75); } .edge.good { box-shadow: inset 0 0 110px 22px rgba(246, 210, 107, 0.6); }
+@keyframes edge { 0% { opacity: 0; } 18% { opacity: 1; } 100% { opacity: 0; } }
+.toasts .urgent { animation: drop 0.22s ease-out, shiver 0.4s 0.2s; } @keyframes shiver { 25% { translate: -5px 0; } 50% { translate: 5px 0; } 75% { translate: -3px 0; } }
+.cards .pips .on { animation: pip 0.4s ease-out; } @keyframes pip { from { scale: 2; opacity: 0; } }
+.end { position: relative; } .petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none; } .petals i { position: absolute; top: -30px; width: 15px; height: 20px; border-radius: 80% 10% 80% 10%; background: var(--gold2); opacity: 0; animation: petal 7s linear infinite; } .petals i:nth-child(3n) { background: #f0a9b4; }
+@keyframes petal { 0% { opacity: 1; transform: none; } 50% { transform: translate(40px, 55vh) rotate(220deg); } 100% { opacity: 1; transform: translate(-20px, 110vh) rotate(460deg); } }
