@@ -2,6 +2,7 @@
 import { create } from 'zustand';
 import { toGameDay, type KingdomId } from 'shared';
 import { keepMedals, type Medals } from '../medals.ts';
+import { keepTale } from '../tale.ts';
 import { useGame } from '../store.ts';
 import { clearSave, readSave, writeSave, type Save } from './save.ts';
 
@@ -97,7 +98,7 @@ export const logout = async () => {
   if (s.other) throw new AccountError(409, 'เลือกก่อนว่าจะเก็บเกมไหน แล้วค่อยออก');
   if (s.problem) throw new AccountError(0, `ยังไม่ได้ออก เพราะ${s.problem}`);
   await call('/logout', {}).catch(() => {});
-  await forget(); await clearSave(); keepMedals({}); useGame.setState({ medals: {} });
+  await forget(); await clearSave(); await clearSave('tale'); keepMedals({}); keepTale({}); useGame.setState({ medals: {}, tale: {} });
 };
 /** ลบบัญชี: ข้อมูลในเครื่องนี้ยังอยู่ */
 export const remove = async (password: string) => { await call('/delete', { password }); await forget(); };

@@ -6,7 +6,7 @@ import { armiesOf, isCaptured, provincesOf } from './core.ts';
 import type { MapIndex } from './map.ts';
 import { leaderLevel } from './leaders.ts';
 
-export type Feat = { id: string; tier: 1 | 2 | 3; /** ทำได้เฉพาะอาณาจักรนี้ */ kingdom?: KingdomId; /** วัดตอนจบรอบ */ end?: boolean; /** ได้เฉพาะรอบเต็ม */ full?: boolean; progress: (v: PlayerView, m: MapIndex) => [number, number] };
+export type Feat = { id: string; tier: 1 | 2 | 3; /** ได้จากการผ่านด่านนี้ในโหมดเนื้อเรื่องเท่านั้น */ tale?: string; /** ทำได้เฉพาะอาณาจักรนี้ */ kingdom?: KingdomId; /** วัดตอนจบรอบ */ end?: boolean; /** ได้เฉพาะรอบเต็ม */ full?: boolean; progress: (v: PlayerView, m: MapIndex) => [number, number] };
 const flag = (x: unknown): [number, number] => [x ? 1 : 0, 1];
 const won = (v: PlayerView) => !!v.result?.winners.includes(v.me), me = (v: PlayerView) => v.players[v.me], own = (v: PlayerView) => provincesOf(v, v.me);
 const units = (v: PlayerView, ...k: UnitKey[]) => armiesOf(v, v.me).reduce((n, a) => n + a.groups.reduce((x, g) => x + (k.includes(g.key) ? g.count : 0), 0), 0);
@@ -51,5 +51,6 @@ export const FEATS: Feat[] = [
   { id: 'winNormal', tier: 2, end: true, progress: (v) => flag(won(v) && v.startedDifficulty !== 'easy') },
   { id: 'winShort', tier: 1, end: true, progress: (v) => flag(won(v) && v.pace === 'short') },
   { id: 'winHard', tier: 3, end: true, progress: (v) => flag(won(v) && v.startedDifficulty === 'hard') },
+  ...[1, 2, 3, 4, 5].map((n): Feat => ({ id: `tale${n}`, tier: n === 5 ? 3 : n > 2 ? 2 : 1, tale: `tale${n}`, end: true, progress: (v) => flag(won(v)) })),
 ];
-export const featDone = (f: Feat, v: PlayerView, m: MapIndex) => { if (f.kingdom && f.kingdom !== me(v).kingdom) return false; if (f.full && v.pace) return false; const [a, b] = f.progress(v, m); return a >= b; };
+export const featDone = (f: Feat, v: PlayerView, m: MapIndex) => { if (f.tale !== v.tale?.id) return false; if (f.kingdom && f.kingdom !== me(v).kingdom) return false; if (f.full && v.pace) return false; const [a, b] = f.progress(v, m); return a >= b; };

@@ -22,7 +22,7 @@ export const victoryShare = (day: number, pace: Pace | undefined, kind: 'solo' |
 export const pointsToWin = (m: MapIndex, day: number, pace: Pace | undefined, kind: 'solo' | 'coalition' = 'solo') => Math.ceil(mapPoints(m) * victoryShare(day, pace, kind) - 1e-9);
 export function checkVictory(s: GameState, m: MapIndex) {
   for (const p of Object.values(s.players)) p.points = powerPoints(s, m, p.id);
-  if (s.result) return;
+  if (s.result || s.tale) return;
   const day = toGameDay(s.time), rank = ranking(s), end = (winners: PlayerId[], reason: RoundResult['reason']) => { s.result = { winners, reason, day, ranking: rank }; };
   if (day > lastDay(s.pace)) return end([rank[0].player], 'time');
   if (rank[0].points >= pointsToWin(m, day, s.pace)) return end([rank[0].player], 'solo');

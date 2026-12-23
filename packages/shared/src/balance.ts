@@ -120,6 +120,8 @@ export const B = {
   leader: { perLevel: 0.03, skill: 0.08, skillPerLevel: 0.02, morale: 5, moralePerLevel: 5, xp: [0, 3, 8, 15], escape: 0.4, bigFoe: 8 },
   /** เหตุการณ์: วันแรก ช่วงห่าง เวลาตัดสินใจ (วัน) และขนาดของรางวัลต่อเมือง */
   events: { firstDay: 3, gapMin: 3, gapMax: 5, expireDays: 2, perCity: 0.04, moraleDays: 4 },
+  /** เป้าหมายเล็ก ๆ: วันแรกที่แจก และเวลาที่ให้ทำ (วัน) */
+  quests: { firstDay: 2, days: 4 },
   /** สนามฝึก: ฝึกเร็วขึ้นและขวัญทัพใหม่ต่อระดับ | โรงหมอและอู่เรือ: สัดส่วนที่เสียในศึกแล้วได้คืนต่อระดับ */
   support: { drillSpeed: 0.15, drillMorale: 7, clinic: 0.1, boatRepair: 0.1 },
   /** aboard: กำลังของทหารบกบนเรือ แยกพลยิงกับที่เหลือ | shoreBoat: เรือที่ไม่มีปืนรบกับบก | fort: ความเสียหายต่อเรือต่อชั่วโมงต่อระดับ | raid: เงินต่อวันต่อระดับท่าที่ปิดล้อม */

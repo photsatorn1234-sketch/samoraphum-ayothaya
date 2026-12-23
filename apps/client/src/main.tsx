@@ -12,7 +12,7 @@ function App() {
   const host = useGame((s) => s.host), ready = useGame((s) => !!s.view), status = useGame((s) => s.status);
   useEffect(() => {
     // เล่นคนเดียว: หยุดเวลาเมื่อสลับไปแท็บอื่น
-    const f = () => { const s = useGame.getState(); if (document.hidden && s.host?.kind === 'solo' && s.speed) s.setSpeed(0); };
+    const f = () => { const s = useGame.getState(); if (document.hidden && s.host?.kind === 'solo' && (s.speed || s.skip !== undefined)) s.setSpeed(0); };
     document.addEventListener('visibilitychange', f);
     const key = (e: KeyboardEvent) => {
       const s = useGame.getState();

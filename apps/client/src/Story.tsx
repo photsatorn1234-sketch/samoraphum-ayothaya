@@ -64,9 +64,9 @@ function Row({ f, v }: { f: Feat; v?: PlayerView }) {
 /** ในเกมแสดงของอาณาจักรที่เล่นอยู่ก่อน หน้าแรกแสดงของอาณาจักรที่เลือก */
 export function Feats({ kingdom }: { kingdom?: KingdomId }) {
   const v = useGame((s) => s.view), k = kingdom ?? v!.players[v!.me].kingdom, medals = useGame((s) => s.medals), view = kingdom ? undefined : v;
-  const mine = FEATS.filter((f) => f.kingdom === k), rest = FEATS.filter((f) => !f.kingdom), others = FEATS.filter((f) => f.kingdom && f.kingdom !== k);
+  const mine = FEATS.filter((f) => f.kingdom === k), tales = FEATS.filter((f) => f.tale), rest = FEATS.filter((f) => !f.kingdom && !f.tale), others = FEATS.filter((f) => f.kingdom && f.kingdom !== k);
   return <div className="feats"><p className="tip">ได้แล้ว {Object.keys(medals).length} จาก {FEATS.length} เหรียญ</p>
-    <h3>ภารกิจของ{th.kingdom[k]}</h3><ul>{mine.map((f) => <Row key={f.id} f={f} v={view} />)}</ul><h3>ทำด้วยอาณาจักรไหนก็ได้</h3><ul>{rest.map((f) => <Row key={f.id} f={f} v={view} />)}</ul><h3>ภารกิจของอาณาจักรอื่น</h3><ul>{others.map((f) => <Row key={f.id} f={f} />)}</ul></div>;
+    <h3>ภารกิจของ{th.kingdom[k]}</h3><ul>{mine.map((f) => <Row key={f.id} f={f} v={view} />)}</ul><h3>จากโหมดเนื้อเรื่อง</h3><ul>{tales.map((f) => <Row key={f.id} f={f} v={view} />)}</ul><h3>ทำด้วยอาณาจักรไหนก็ได้</h3><ul>{rest.map((f) => <Row key={f.id} f={f} v={view} />)}</ul><h3>ภารกิจของอาณาจักรอื่น</h3><ul>{others.map((f) => <Row key={f.id} f={f} />)}</ul></div>;
 }
 export function FeatDialog({ open, kingdom, onClose }: { open: boolean; kingdom: KingdomId; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);

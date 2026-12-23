@@ -26,16 +26,17 @@ function Spot({ names, onFound }: { names: string[]; onFound: (yes: boolean) => 
 export function Advisor() {
   const v = useView(), s = useGame(), { guide, folded } = s, { setGuide, set } = useGame.getState(), g = useMemo(() => gather(v, s), [v, s]);
   const [found, setFound] = useState(false), over = !!v.result || v.players[v.me].eliminatedAt !== undefined;
-  const passed = guide.off || over ? [] : LESSONS.filter((l) => !guide.done.includes(l.id) && l.done?.(g)).map((l) => l.id).join();
+  const story = !!v.tale, passed = story || guide.off || over ? [] : LESSONS.filter((l) => !guide.done.includes(l.id) && l.done?.(g)).map((l) => l.id).join();
   useEffect(() => {
     // เคยเล่นมาก่อนมีบทสอนนี้ ไม่ต้องเริ่มสอนกลางเกม
+    if (story) return;
     if (guide.first) { setGuide(v.time > 6 * DAY ? { done: LESSONS.map((l) => l.id) } : {}); return; }
     if (!passed.length) return;
     const now = LESSONS.find((l) => !guide.done.includes(l.id)), ids = (passed as string).split(',');
     if (now && ids.includes(now.id)) play('done');
     setGuide({ done: [...guide.done, ...ids] });
-  }, [passed, guide]); // v.time ใช้แค่ครั้งแรก
-  const lesson = guide.off || over || guide.first ? undefined : LESSONS.find((l) => !guide.done.includes(l.id)), tip = guide.off || over || guide.first ? undefined : nextTip(g, !!lesson), urgent = tip?.urgent;
+  }, [passed, guide, story]); // v.time ใช้แค่ครั้งแรก
+  const lesson = story || guide.off || over || guide.first ? undefined : LESSONS.find((l) => !guide.done.includes(l.id)), tip = guide.off || over || (guide.first && !story) ? undefined : nextTip(g, story || !!lesson), urgent = tip?.urgent;
   const teach = urgent ? undefined : lesson, spots = teach?.spots?.(g) ?? [], city = teach && !(found && spots.length) ? teach.city?.(g) : undefined;
   const aim = teach?.id === 'attack' && s.armies.length ? city : undefined;
   useEffect(() => { set({ mark: city }); }, [city, set]);

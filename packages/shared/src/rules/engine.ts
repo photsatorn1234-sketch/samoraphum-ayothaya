@@ -3,7 +3,7 @@ import { B, KINGDOMS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { createRng } from '../rng.ts';
 import { DAY, HOUR, season, toGameDay } from '../time.ts';
-import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type Pace, type PlayerId, type ResourceKey, type ScheduledEvent, type UnitKey } from '../types/index.ts';
+import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type Leader, type Pace, type PlayerId, type ResourceKey, type ScheduledEvent, type UnitKey } from '../types/index.ts';
 import { addGroups, boatsOf, createArmy, finishRecruit, isBoat, mkGroups } from './armies.ts';
 import { think } from './ai.ts';
 import { finishBuild } from './buildings.ts';
@@ -22,6 +22,8 @@ import { onResearchComplete } from './research.ts';
 import { seasonMod } from './seasons.ts';
 import { resolveMission, spyArrived } from './spies.ts';
 import { dailyTrade, voyageArrived } from './trade.ts';
+import { questTick } from './quests.ts';
+import { nextHero, setTale, taleTick } from './tale.ts';
 import { checkVictory, paced, ranking } from './victory.ts';
 
 declare function structuredClone<T>(v: T): T;
@@ -40,13 +42,17 @@ registerHandler('hour', (sim) => {
   // ทัพที่หายเพราะอดอยากหรือน้ำหลากอาจเปลี่ยนผลการยึดเมือง
   for (const p of Object.values(s.provinces)) if (p.capture || s.battles[p.id]) onProvinceChanged(sim, p.id);
   combatTick(sim); navalHour(sim);
-  checkVictory(s, m);
+  checkVictory(s, m); taleTick(sim); questTick(sim);
   schedule(s, s.time + HOUR, 'hour');
 });
 registerHandler('day', (sim) => {
   const { s, m, rng } = sim, day = toGameDay(s.time), now = season(day), next = season(day + 1);
   for (const e of Object.values(s.effects)) if (e.until <= s.time) delete s.effects[e.id];
-  dailyDiplomacy(sim); dailyTrade(sim); applyDailyMorale(sim); rollRebellions(sim); nameLeaders(s); dailyEvents(sim);
+  dailyDiplomacy(sim); dailyTrade(sim); applyDailyMorale(sim);
+  // ในโหมดเนื้อเรื่อง เรื่องราวมาจากบทอย่างเดียว
+  if (!s.tale) rollRebellions(sim);
+  nameLeaders(s);
+  if (!s.tale) dailyEvents(sim);
   for (const p of Object.values(s.provinces)) {
     const def = m.byId[p.id];
     if (p.owner || def.terrain === 'sea') continue;
@@ -66,11 +72,12 @@ registerHandler('day', (sim) => {
   checkVictory(s, m);
   s.news.push({ day, items: s.pendingNews, ranking: ranking(s).map(({ player, points }) => ({ player, points })) });
   s.pendingNews = [];
+  questTick(sim, true);
   if (s.news.length > 70) s.news.shift();
   schedule(s, s.time + DAY, 'day');
 });
 registerHandler('arrive', (sim, e) => { const a = arrive(sim, e.ref); if (a?.voyage) voyageArrived(sim, a); });
-registerHandler('capture', (sim, e) => { capture(sim, e.ref, e.id); checkVictory(sim.s, sim.m); });
+registerHandler('capture', (sim, e) => { capture(sim, e.ref, e.id); checkVictory(sim.s, sim.m); taleTick(sim); questTick(sim); });
 registerHandler('buildDone', (sim, e) => finishBuild(sim, e.ref, e.id));
 registerHandler('recruitDone', (sim, e) => { finishRecruit(sim, e.ref, e.id); onProvinceChanged(sim, e.ref); });
 registerHandler('researchDone', (sim, e) => onResearchComplete(sim, e.ref, e.id));
@@ -80,7 +87,7 @@ registerHandler('aiThink', (sim, e) => {
   const { s, m, rng } = sim, p = s.players[e.ref];
   if (!p || p.eliminatedAt !== undefined) return;
   schedule(s, s.time + B.ai.thinkHours[p.difficulty] * HOUR, 'aiThink', p.id);
-  if (p.control === 'human') return;
+  if (p.control === 'human' || (s.tale && p.id.startsWith('ai-'))) return;
   for (const c of think(viewFor(s, m, p.id), m, rng, p.control === 'ai-defend')) execute(sim, p.id, c);
 });
 
@@ -108,6 +115,12 @@ export function applyCommand(state: GameState, m: MapIndex, pid: PlayerId, raw: 
   if (!result.ok) return { state, result };
   sim.s.players[pid].lastSeen = sim.s.time;
   return { state: close(sim), result };
+}
+/** เริ่มด่านในโหมดเนื้อเรื่อง hero = แม่ทัพที่ตามมาจากด่านก่อน, lost = ชื่อแม่ทัพที่สิ้นชีพไปแล้ว */
+export function newTale(m: MapIndex, seed: number, id: string, me: Seat, difficulty: Difficulty, hero?: Leader, lost?: string[]): GameState {
+  const sim: Sim = { s: newGame(m, seed, [me], difficulty), m, rng: createRng(seed) };
+  setTale(sim, id, me.id, nextHero(hero, lost));
+  return sim.s;
 }
 /** ผู้เล่นกลับมา: คืนการควบคุมทันที */
 export function touch(state: GameState, pid: PlayerId): GameState {

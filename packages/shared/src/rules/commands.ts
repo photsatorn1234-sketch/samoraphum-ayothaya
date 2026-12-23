@@ -8,6 +8,7 @@ import { cancelBuild, moveCapital, orderBuild, toggleBuilding } from './building
 import { fail, newId, ok, type Result, type Sim } from './core.ts';
 import { declareRelation, leaveCoalition, propose, respond, vassalizeCity } from './diplomacy.ts';
 import { decide } from './events.ts';
+import { TALE_FIXED, hear } from './tale.ts';
 import { cancelMove, orderMove } from './movement.ts';
 import { startResearch } from './research.ts';
 import { hireSpy, moveSpy, startMission } from './spies.ts';
@@ -34,6 +35,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   c('portTrade', { provinceId: id, resource, qty: n.int().min(-1000).max(1000) }),
   c('hireSpy', {}), c('moveSpy', { spyId: id, to: id }), c('startMission', { spyId: id, kind: z.enum(['scout', 'counterIntel', 'burnGranary', 'incite', 'sabotage', 'demoralize']) }),
   c('chat', { to: id, text: z.string().trim().min(1).max(300) }), c('setPlan', { stance: z.enum(['attack', 'defend', 'balanced']), targets: z.array(id).max(4), hold: z.array(id).max(3), note: z.string().max(400) }),
+  c('hear', { n: n.int().min(0).max(99) }),
   c('decide', { id, choice: n.int().min(0).max(5) }),
   c('readNotifications', { ids: z.array(id).max(100) }),
 ]);
@@ -50,7 +52,9 @@ export function execute(sim: Sim, pid: PlayerId, x: Command): Result<unknown> {
     if (s.chat.length > 400) s.chat.shift();
     return ok;
   }
+  if (x.type === 'hear') return hear(s, x.n);
   if (s.result) return fail(th.err.ended);
+  if (s.tale && TALE_FIXED.includes(x.type)) return fail(th.err.tale);
   if (p.eliminatedAt !== undefined) return fail(th.err.out);
   if (x.type === 'setPlan') {
     if ([...x.targets, ...x.hold].some((k) => !s.provinces[k])) return fail(th.err.invalid);

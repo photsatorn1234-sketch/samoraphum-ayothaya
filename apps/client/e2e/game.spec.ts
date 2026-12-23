@@ -374,3 +374,44 @@ test('โหลดแผนที่ใหม่ไม่ได้: บอกผ
   await p.getByRole('button', { name: 'ชมพูทวีป' }).click(); await expect(p.getByRole('alert')).toContainText('โหลดแผนที่ไม่สำเร็จ');
   await p.getByRole('button', { name: /^เริ่ม/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(p, 'g.view.players.me.kingdom')).toBe('ayu');
 });
+const openTale = async (p: Page, n = 1) => { await p.goto('/'); await p.getByRole('button', { name: 'เนื้อเรื่อง' }).click(); await p.locator('.chapters button').nth(n - 1).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); };
+test('เนื้อเรื่อง: ฉากพูดหยุดเวลา ดูเป้าหมาย เซฟแยกจากรอบปกติ และเล่นต่อได้', async ({ page: p }) => {
+  test.setTimeout(120000);
+  p.setDefaultTimeout(15000); const errs = watch(p); await begin(p); await p.waitForTimeout(600);
+  await openTale(p); await expect(p.getByRole('dialog', { name: 'บทสนทนา' })).toBeVisible(); await noOverflow(p);
+  await p.getByRole('button', { name: 'ต่อไป' }).click(); await expect(p.getByRole('dialog', { name: 'บทสนทนา' })).toContainText('จันทร์หอม');
+  await p.getByRole('button', { name: 'ข้ามบทพูด' }).click(); await expect(p.getByRole('dialog', { name: 'บทสนทนา' })).toHaveCount(0);
+  await p.getByRole('button', { name: /รักษากาญจนบุรี/ }).click(); await expect(p.locator('.goalbody')).toContainText('คำใบ้'); await noOverflow(p); await p.getByRole('button', { name: /รักษากาญจนบุรี/ }).click();
+  expect(await st(p, 'g.view.tale.read')).toBe(1); expect(await st(p, 'g.view.tale.hero')).toBeTruthy();
+  // ข้ามเวลาแล้วหยุดเองเมื่อมีฉากใหม่หรือเรื่องเกิดขึ้น
+  await p.getByRole('button', { name: 'ข้าม', exact: true }).click(); await expect.poll(() => st(p, 'g.skip === undefined && g.view.time > 60'), { timeout: 20000 }).toBe(true); expect(await st(p, 'g.speed')).toBe(0);
+  await p.waitForTimeout(400); while (await p.locator('.talk').count()) { await p.locator('.talk .main').click(); await p.waitForTimeout(150); } // ฉากใหม่อาจขึ้นมาพอดี
+  await p.evaluate(() => (window as unknown as W).game.getState().open('settings')); await p.getByRole('button', { name: /บันทึกแล้วกลับ/ }).click(); await p.waitForTimeout(500); await p.reload();
+  await expect(p.getByRole('button', { name: /เล่นต่อ.*กรุงศรีอยุธยา/ })).toBeVisible();
+  await p.getByRole('button', { name: 'เนื้อเรื่อง' }).click(); await expect(p.locator('.chapters button:enabled')).toHaveCount(1); await noOverflow(p);
+  await p.getByRole('button', { name: /เล่นต่อ.*ไฟเหนือลำน้ำแคว/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(p, 'g.view.tale.id')).toBe('tale1');
+  expect(errs).toEqual([]);
+});
+test('เนื้อเรื่อง: แพ้แล้วลองใหม่ได้ ชนะแล้วได้ดาว เปิดด่านต่อไป และแม่ทัพตามไป', async ({ page: p }) => {
+  test.setTimeout(180000);
+  const errs = watch(p); await openTale(p);
+  const finish = (win: boolean) => p.evaluate((w) => {
+    const G = (window as unknown as { game: any }).game, g = G.getState(), v = structuredClone(g.view); g.setSpeed(0);
+    v.tale.read = v.tale.told.length; v.time = 6 * 1440; v.result = { winners: [w ? 'me' : 'ai-hon'], reason: 'tale', day: 6, ranking: [] }; const a: any = Object.values(v.armies).find((x: any) => x.leader?.name === v.tale.hero); a.leader.xp = 5; g.host.test(v);
+  }, win);
+  await finish(false); await p.getByRole('button', { name: 'ข้ามบทพูด' }).click(); await expect(p.getByRole('heading', { name: 'ด่านนี้ยังไม่ผ่าน' })).toBeVisible(); await noOverflow(p);
+  await p.getByRole('button', { name: 'เล่นด่านนี้อีกครั้ง' }).click(); await expect.poll(() => st(p, 'g.view && !g.view.result && g.view.tale.id'), { timeout: 30000 }).toBe('tale1');
+  await finish(true); await p.getByRole('button', { name: 'ข้ามบทพูด' }).click(); await expect(p.getByRole('img', { name: '3 จาก 3 ดาว' })).toBeVisible(); await noOverflow(p);
+  await expect.poll(() => st(p, 'Object.keys(g.medals).join()')).toBe('tale1');
+  await p.getByRole('button', { name: /ไปด่าน 2/ }).click(); await expect.poll(() => st(p, 'g.view?.tale?.id'), { timeout: 30000 }).toBe('tale2');
+  expect(await st(p, 'Object.values(g.view.armies).find((a) => a.leader?.name === g.view.tale.hero).leader.xp')).toBe(5);
+  await p.reload(); await p.getByRole('button', { name: 'เนื้อเรื่อง' }).click(); await expect(p.locator('.chapters button:enabled')).toHaveCount(2); expect(errs).toEqual([]);
+});
+test('เป้าหมายเล็ก ๆ ขึ้นใต้แถบบน ข้ามเวลาได้ และฉลองตอนยึดเมืองหลวง', async ({ page: p }) => {
+  test.setTimeout(120000);
+  const errs = watch(p); await begin(p); await p.getByRole('button', { name: 'ข้ามทั้งหมด' }).click();
+  for (let i = 0; i < 6 && !(await st(p, 'g.view.players.me.quest')); i++) { await p.getByRole('button', { name: 'ข้าม', exact: true }).click(); await expect.poll(() => st(p, 'g.skip === undefined'), { timeout: 20000 }).toBe(true); }
+  await p.locator('.goal > button').click(); await expect(p.locator('.goalbody')).toContainText('ทำสำเร็จได้'); await noOverflow(p); await p.locator('.goal > button').click();
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(), v = structuredClone(g.view); v.notifications.push({ id: 'nz', playerId: 'me', kind: 'cityTaken', priority: 'urgent', params: { province: 'พะโค' }, provinceId: 'p011', createdAt: v.time }); g.host.test(v); });
+  await expect(p.locator('.cheer')).toContainText('ยึดพะโคได้แล้ว'); await noOverflow(p); await expect(p.locator('.cheer')).toHaveCount(0, { timeout: 9000 }); expect(errs).toEqual([]);
+});

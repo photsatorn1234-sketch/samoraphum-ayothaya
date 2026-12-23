@@ -99,6 +99,8 @@ function run(sim: Sim, p: PlayerState, e: PendingEvent, list: Outcome[], done: O
     if (o.k === 'rebels' && mine && !armiesAt(s, mine.id).some((a) => a.owner === 'rebels')) spawnRebels(sim, mine.id, o.n);
   }
 }
+/** ให้ผลที่ไม่ผูกกับเหตุการณ์ใด เช่น รางวัลของเป้าหมาย */
+export const applyOutcomes = (sim: Sim, p: PlayerState, list: Outcome[]) => run(sim, p, { id: '', key: '', at: 0, expiresAt: 0, size: 1 }, list, []);
 const pct = (n: number) => `${Math.round(Math.abs(n))}%`, sign = (n: number) => (n > 0 ? '+' : '−') + Math.abs(n).toLocaleString('th-TH');
 /** ข้อความของผลหนึ่งอย่าง และบอกว่าดีหรือเสีย */
 export function outcomeText(o: Outcome): { text: string; good: boolean } {

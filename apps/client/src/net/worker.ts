@@ -1,10 +1,10 @@
 /** โฮสต์จำลองในเบราว์เซอร์: ทำหน้าที่เดียวกับเซิร์ฟเวอร์ ส่งออกเฉพาะ PlayerView */
-import { DAY, advance, applyCommand, briefing, councilOrder, councilWeight, councilsFor, decisionCommands, loadMap, nameOf, newGame, personaPrompt, th, toGameDay, touch, viewFor, type Command, type Difficulty, type GameState, type KingdomId, type MapDef, type MapIndex, type Pace } from 'shared';
+import { DAY, advance, applyCommand, briefing, councilOrder, councilWeight, councilsFor, decisionCommands, loadMap, nameOf, newGame, newTale, personaPrompt, th, toGameDay, touch, viewFor, type Command, type Difficulty, type GameState, type KingdomId, type Leader, type MapDef, type MapIndex, type Pace } from 'shared';
 import type { BrainConfig, BrainProblem } from './brain-config.ts';
-import { clearSave, readSave, writeSave } from './save.ts';
+import { clearSave, readSave, writeSave, type SaveKey } from './save.ts';
 
 export type ToWorker =
-  | { t: 'new'; map: MapDef; kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; seed: number } | { t: 'load'; map: MapDef }
+  | { t: 'new'; map: MapDef; kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; seed: number; tale?: { id: string; hero?: Leader; lost: string[] } } | { t: 'load'; map: MapDef; key: SaveKey }
   | { t: 'rate'; rate: number } | { t: 'cmd'; id: number; cmd: Command } | { t: 'save'; id: number } | { t: 'brain'; cfg?: BrainConfig };
 const ME = 'me';
 /** ได้มากับข้อความแรก ก่อนจะมี state เสมอ */
@@ -12,7 +12,8 @@ let map: MapIndex;
 let state: GameState | undefined, rate = 0, base = 0, real = Date.now(), savedDay = 0;
 const clock = () => ({ gameTime: state?.time ?? 0, realAt: Date.now(), rate });
 const post = () => { if (state) postMessage({ t: 'view', view: viewFor(state, map, ME), clock: clock() }); };
-const save = () => (state ? (state.result ? clearSave() : writeSave({ key: 'solo', state, me: ME, kingdom: state.players[ME].kingdom, savedAt: Date.now() })) : Promise.resolve());
+const slot = (): SaveKey => (state?.tale ? 'tale' : 'solo');
+const save = () => (state ? (state.result ? clearSave(slot()) : writeSave({ key: slot(), state, me: ME, kingdom: state.players[ME].kingdom, savedAt: Date.now() })) : Promise.resolve());
 const rebase = () => { base = state?.time ?? 0; real = Date.now(); };
 
 function tick() {
@@ -66,7 +67,7 @@ async function council(id: string, reason?: string) {
   busy.delete(id); tell();
 }
 function convene() {
-  if (!cfg || !state || state.result || Date.now() < blockedUntil || busy.size >= MAX) return;
+  if (!cfg || !state || state.result || state.tale || Date.now() < blockedUntil || busy.size >= MAX) return;
   const next = [...urgent].find(([k]) => !busy.has(k));
   if (next) { urgent.delete(next[0]); void council(next[0], next[1]); return; }
   // ประชุมตามรอบเฉพาะตอนเวลาเดิน อาณาจักรที่เกี่ยวกับผู้เล่นได้คิดบ่อยกว่า
@@ -76,7 +77,7 @@ function convene() {
   if (id) void council(id);
 }
 const summon = (c: Command) => {
-  if (!cfg || !state || blockedUntil === Infinity) return;
+  if (!cfg || !state || state.tale || blockedUntil === Infinity) return;
   const v = viewFor(state, map, ME), me = `${nameOf(v, ME)}[${ME}]`;
   const why = c.type === 'chat' ? `เพิ่งมีสาส์นจาก ${me} ถึง${c.to === 'all' ? 'ทุกเมือง' : 'คุณ'}: ${JSON.stringify(c.text)} ตอบกลับถึง ${c.to === 'all' ? `all หรือ ${me}` : me} ใน letters อย่างน้อยหนึ่งฉบับ และปรับแผนถ้าสาส์นนี้ทำให้ต้องเปลี่ยน`
     : c.type === 'propose' ? `${me} เพิ่ง${c.kind === 'gift' ? 'ส่งของกำนัลให้คุณ' : `ยื่นข้อเสนอ: ${th.proposal[c.kind]} ตัดสินใจใน answers`} แล้วส่งสาส์นตอบเขาหนึ่งฉบับ`
@@ -88,8 +89,8 @@ setInterval(tick, 200);
 setInterval(convene, 500);
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
   if (data.t === 'new' || data.t === 'load') map = loadMap(data.map);
-  if (data.t === 'new') { state = newGame(map, data.seed, [{ id: ME, name: 'ผู้เล่น', kingdom: data.kingdom, control: 'human' }], data.difficulty, data.pace); rebase(); await save(); post(); }
-  if (data.t === 'load') { state = (await readSave())?.state; rebase(); if (state && state.mapId !== map.def.id) state = undefined; if (state) post(); else postMessage({ t: 'missing' }); }
+  if (data.t === 'new') { const seat = { id: ME, name: 'ผู้เล่น', kingdom: data.kingdom, control: 'human' } as const; state = data.tale ? newTale(map, data.seed, data.tale.id, seat, data.difficulty, data.tale.hero, data.tale.lost) : newGame(map, data.seed, [seat], data.difficulty, data.pace); rebase(); await save(); post(); }
+  if (data.t === 'load') { state = (await readSave(data.key))?.state; rebase(); if (state && state.mapId !== map.def.id) state = undefined; if (state) post(); else postMessage({ t: 'missing' }); }
   if (data.t === 'brain') { cfg = data.cfg; problem = undefined; blockedUntil = 0; urgent.clear(); if (cfg && cfg.spent >= cfg.cap) halt('cap'); tell(); }
   if (data.t === 'rate') { tick(); rate = data.rate; rebase(); postMessage({ t: 'clock', clock: clock() }); }
   if (data.t === 'save') { await save(); postMessage({ t: 'ack', id: data.id, ok: true }); }

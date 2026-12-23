@@ -4,6 +4,7 @@ import { Kanok } from './icons.tsx';
 import { readSave, type Save } from './net/save.ts';
 import { createRoom, getToken, guest, joinRoom, listRooms, startRoom, type RoomInfo } from './net/online.ts';
 import { FeatDialog, Medal } from './Story.tsx';
+import { Chapters } from './Tale.tsx';
 import { AccountBar } from './Account.tsx';
 import { useAccount, takeCloud, keepLocal } from './net/account.ts';
 import { HOME, REGIONS, fetchMap } from './regions.ts';
@@ -50,15 +51,15 @@ function Install() {
 /** เปิดจากลิงก์ชวนเพื่อน */
 const INVITE = new URLSearchParams(location.search).get('room');
 export function Home() {
-  const { solo } = useGame.getState(), medals = useGame((s) => Object.keys(s.medals).length), [book, setBook] = useState(false), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [pace, setPace] = useState<Pace>(), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
+  const { solo } = useGame.getState(), medals = useGame((s) => Object.keys(s.medals).length), [book, setBook] = useState(false), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [pace, setPace] = useState<Pace>(), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online' | 'tale'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
   const [map, setMap] = useState(HOME), [wait, setWait] = useState<string>(), [stuck, setStuck] = useState(false), opening = useGame((s) => s.opening), openError = useGame((s) => s.openError), region = REGIONS.find((r) => r.id === map.def.id)!;
   const go = (id: string) => { setStuck(false); setWait(id); fetchMap(id).then((m) => { setMap(m); setK(REGIONS.find((r) => r.id === id)!.first); }, () => setStuck(true)).finally(() => setWait(undefined)); };
-  const other = useAccount((s) => s.other), again = () => void Promise.resolve(useGame.getState().closing).then(readSave).then(setSave);
+  const other = useAccount((s) => s.other), again = () => void Promise.resolve(useGame.getState().closing).then(() => readSave()).then(setSave);
   useEffect(again, []);
   return <main className="home"><div className="art"><MiniMap key={map.def.id} map={map} pick={k} onPick={setK} /></div><div className="menu">
     <Kanok /><h1>{th.title}</h1><p className="lead">{region.lead}</p>
-    <div className="seg"><button aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>เล่นคนเดียว</button><button aria-pressed={mode === 'online'} aria-haspopup={MULTIPLAYER ? undefined : 'dialog'} onClick={() => { if (!MULTIPLAYER) { setClosed(true); return; } if (map !== HOME) go(HOME.def.id); setMode('online'); }}>เล่นกับเพื่อน</button></div>
-    {mode === 'solo' ? <>
+    <div className="seg"><button aria-pressed={mode === 'tale'} onClick={() => { if (map !== HOME) go(HOME.def.id); setMode('tale'); }}>เนื้อเรื่อง</button><button aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>เล่นคนเดียว</button><button aria-pressed={mode === 'online'} aria-haspopup={MULTIPLAYER ? undefined : 'dialog'} onClick={() => { if (!MULTIPLAYER) { setClosed(true); return; } if (map !== HOME) go(HOME.def.id); setMode('online'); }}>เล่นกับเพื่อน</button></div>
+    {mode === 'tale' ? <Chapters /> : mode === 'solo' ? <>
       <AccountBar onChange={again} />
       {other && <><p className="tip">เครื่องนี้กับบัญชีมีเกมคนละเกม เลือกเกมที่จะเก็บ อีกเกมจะถูกแทนที่</p>{other.info ? <button className="resume" onClick={() => void takeCloud().then((ok) => (ok ? solo('load') : undefined))}><b>เล่นเกมในบัญชี</b><span>{th.kingdom[other.info.kingdom]} วันที่ {other.info.day}</span></button> : <button className="resume" onClick={() => void takeCloud().then(again)}><b>ลบเกมในเครื่องนี้</b><span>รอบนี้จบไปแล้วบนเครื่องอื่น</span></button>}</>}
       {save && <button className="resume" disabled={opening} onClick={() => { keepLocal(); void solo('load'); }}><b>{other ? 'เล่นเกมในเครื่องนี้' : 'เล่นต่อ'}</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}{save.state.pace && ' รอบสั้น'}{save.state.mapId !== HOME.def.id && ` แผนที่${REGIONS.find((r) => r.id === save.state.mapId)?.name ?? ''}`}</span></button>}

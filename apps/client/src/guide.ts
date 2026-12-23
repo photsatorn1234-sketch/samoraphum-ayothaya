@@ -127,6 +127,7 @@ const TIPS: [string, Maker][] = [
 export function nextTip(g: G, onlyUrgent: boolean): Tip | undefined {
   if (g.v.result || g.me.eliminatedAt !== undefined || !g.own.length) return;
   for (const [id, make] of TIPS) {
+    if (g.v.tale && ['war', 'offer', 'truce', 'vassal'].includes(id)) continue; // เนื้อเรื่องกำหนดคู่ศึกไว้แล้ว
     if (g.s.guide.seen.includes(id) || (g.s.snooze[id] ?? 0) > g.v.time) continue;
     const t = make(g);
     if (t && (!onlyUrgent || t.urgent)) return { id, ...t };

@@ -1,4 +1,4 @@
-import { fill, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
+import { DAY, fill, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
 import { SPEEDS } from './net/connection.ts';
@@ -6,6 +6,7 @@ import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
 import { sync, syncMedals } from './net/account.ts';
+import { heroFor, keepTale, readTale, record, type TaleMemo } from './tale.ts';
 import { keepMedals, readMedals, type Medals } from './medals.ts';
 import { armsAt, corpsOf } from './forces.ts';
 import { HOME, fetchMap } from './regions.ts';
@@ -42,7 +43,8 @@ type S = {
   /** เหตุการณ์ที่ย่อไว้ก่อน */ later?: string; /** เวลาจริงที่เริ่มหรือกลับมาเล่นรอบนี้ */ began: number; rankTab: 'rank' | 'feats'; medals: Medals; award: (ids: string[]) => void;
   provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
-  solo: (o: { kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; mapId?: string } | 'load') => Promise<void>; /** กำลังเปิดแผนที่ของเกม */ opening: boolean; /** เปิดเกมไม่ได้ แสดงที่หน้าแรก */ openError?: string; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
+  /** วันที่เริ่มข้าม และความเร็วที่จะกลับไป */ skip?: number; skipFrom: number; skipAhead: () => void; cheer?: { n: number; title: string; text: string }; tale: TaleMemo;
+  solo: (o: { kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; mapId?: string } | { tale: string; difficulty: Difficulty } | 'load' | 'load-tale') => Promise<void>; /** กำลังเปิดแผนที่ของเกม */ opening: boolean; /** เปิดเกมไม่ได้ แสดงที่หน้าแรก */ openError?: string; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string, tab?: ProvinceTab) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
   look: (id: string) => void; toast: (t: Omit<Toast, 'id'>) => void; drop: (id: string) => void; set: (p: Partial<S>) => void;
@@ -53,10 +55,23 @@ export const notifyText = (n: GameNotification) => fill(th.notify[n.kind], n.par
 /** เสียงของเหตุการณ์ที่เกิดกับเรา และเสียงตอบรับคำสั่ง */
 const CUE: Partial<Record<GameNotification['kind'], Sfx>> = {
   buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', floodSoon: 'storm', mercLeft: 'deny', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'burn', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
-  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon', event: 'offer', leaderUp: 'learned', leaderFell: 'lose', leaderFled: 'arrive',
+  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon', event: 'offer', questDone: 'learned', leaderUp: 'learned', leaderFell: 'lose', leaderFled: 'arrive',
 };
 const LOUD: Sfx[] = ['blockade', 'burn', 'war', 'lost', 'taken', 'gong', 'win', 'lose'];
 const SENT: Partial<Record<Command['type'], Sfx>> = { moveArmy: 'march', recruit: 'recruit', build: 'build', research: 'page', chat: 'page', propose: 'page', portTrade: 'coin', placeOrder: 'coin', sendVoyage: 'arrive', hireSpy: 'spy', moveSpy: 'spy', startMission: 'spy', mergeArmies: 'recruit', splitArmy: 'recruit' };
+/** ข้ามไปเหตุการณ์ถัดไป: 1 วันในเกม = 4 วินาที ไม่เกินกี่วันต่อครั้ง */
+const SKIP_RATE = 1440 / 4000, SKIP_DAYS = 2;
+/** เรื่องที่ควรฉลอง: ยึดเมืองหลวง หรือชนะทั้งที่คนน้อยกว่า */
+function cheerFor(v: PlayerView, was: PlayerView, fresh: GameNotification[]): { title: string; text: string } | undefined {
+  const seat = fresh.find((n) => n.kind === 'cityTaken' && n.provinceId && map.byId[n.provinceId].isCapitalOf);
+  if (seat) { const p = map.byId[seat.provinceId!]; return { title: `ยึด${p.name}ได้แล้ว`, text: `เมืองหลวงของ${th.kingdom[p.isCapitalOf!]}เปลี่ยนมือแล้ว` }; }
+  const count = (x: { start: Partial<Record<string, number>> }) => Math.round(Object.values(x.start).reduce<number>((a, b) => a + (b ?? 0), 0));
+  for (const r of v.reports) {
+    if (r.winner === 'draw' || !r[r.winner].owners.includes(v.me) || was.reports.some((o) => o.id === r.id)) continue;
+    const we = count(r[r.winner]), they = count(r[r.winner === 'att' ? 'def' : 'att']);
+    if (they >= 6 && they >= we * 1.3) return { title: `พลิกชนะที่${map.byId[r.provinceId].name}`, text: `ทัพเรา ${we} กอง ชนะข้าศึก ${they} กอง` };
+  }
+}
 export const useGame = create<S>((set, get) => {
   let last = '';
   const events: HostEvents = {
@@ -80,11 +95,17 @@ export const useGame = create<S>((set, get) => {
       if (mail.length) cues.push('letter');
       cues.sort((a, b) => Number(LOUD.includes(b)) - Number(LOUD.includes(a))).slice(0, 2).forEach(play);
       const over = !!view.result || view.players[view.me].eliminatedAt !== undefined, was = !!s.view && (!!s.view.result || s.view.players[view.me].eliminatedAt !== undefined);
+      if (over && view.tale && view.result && !was) { const tale = record(view, s.tale); keepTale(tale); set({ tale }); }
+      if (s.view && !over) { const cheer = cheerFor(view, s.view, fresh); if (cheer) { set({ cheer: { ...cheer, n: (s.cheer?.n ?? 0) + 1 } }); play('triumph'); } }
       if (over && s.view && !was) play(view.result?.winners.includes(view.me) ? 'triumph' : 'fall');
       const fights = Object.values(view.armies).filter((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]).map((a) => a.at);
       setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && fights.length > 0, naval: fights.some((id) => map.byId[id].terrain === 'sea' || view.battles[id].naval), arms: [...new Set(fights.flatMap((id) => armsAt(view, id)))].join(), season: season(toGameDay(view.time)) });
       // โหมดคนเดียว: ถูกโจมตีหรือเสียเมืองให้ลดความเร็วลงเพื่อให้ทันตัดสินใจ
       if (urgent && ['attacked', 'cityLost', 'warDeclared', 'blockaded'].includes(urgent.kind) && s.speed === 3 && s.host?.kind === 'solo') get().setSpeed(1);
+      if (s.view && s.skip !== undefined) {
+        const calm = !over && !mail.length && !fresh.some((n) => n.kind !== 'marketTrade') && view.players[view.me].event?.id === s.view.players[view.me].event?.id && view.tale?.told.length === s.view.tale?.told.length && fights.length <= Object.values(s.view.armies).filter((a) => a.owner === view.me && !a.leg && !!s.view!.battles[a.at]).length;
+        if (!calm) get().setSpeed(urgent ? Math.min(1, s.skip) : s.skip); else if (view.time - s.skipFrom >= SKIP_DAYS * DAY) { get().setSpeed(s.skip); get().toast({ text: `ผ่านไป ${SKIP_DAYS} วัน ยังไม่มีเรื่องใหม่`, tone: 'normal' }); }
+      }
     },
     onClock: (clock) => set({ clock }),
     onStatus: (status) => set({ status }),
@@ -93,9 +114,9 @@ export const useGame = create<S>((set, get) => {
       const brain = { ...s.brain, spent: brainStatus.spent }; keepBrain(brain); return { brainStatus, brain };
     }),
   };
-  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined, later: undefined, began: Date.now() }); host.setBrain?.(get().brain); };
+  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined, later: undefined, skip: undefined, cheer: undefined, began: Date.now() }); host.setBrain?.(get().brain); };
   return {
-    began: 0, opening: false, rankTab: 'rank', medals: readMedals(),
+    began: 0, opening: false, rankTab: 'rank', medals: readMedals(), tale: readTale(), skipFrom: 0,
     award: (ids) => {
       const v = get().view!, fresh = ids.filter((id) => !get().medals[id]);
       if (!fresh.length) return;
@@ -117,9 +138,10 @@ export const useGame = create<S>((set, get) => {
       if (get().opening) return;
       set({ opening: true, openError: undefined });
       try {
-        const m = await fetchMap(o === 'load' ? (await readSave())?.state.mapId ?? HOME.def.id : o.mapId ?? HOME.def.id);
+        const m = await fetchMap(o === 'load' ? (await readSave())?.state.mapId ?? HOME.def.id : typeof o === 'object' && 'mapId' in o ? o.mapId ?? HOME.def.id : HOME.def.id);
         map = m;
-        begin(soloHost(o === 'load' ? { t: 'load', map: m.def } : { t: 'new', map: m.def, kingdom: o.kingdom, difficulty: o.difficulty, pace: o.pace, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events));
+        const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+        begin(soloHost(typeof o === 'string' ? { t: 'load', map: m.def, key: o === 'load' ? 'solo' : 'tale' } : 'tale' in o ? { t: 'new', map: m.def, kingdom: 'ayu', difficulty: o.difficulty, seed, tale: { id: o.tale, ...heroFor(o.tale, get().tale) } } : { t: 'new', map: m.def, kingdom: o.kingdom, difficulty: o.difficulty, pace: o.pace, seed }, events));
       } catch (e) { console.warn('map', e); set({ openError: 'เปิดแผนที่ไม่สำเร็จ ตรวจอินเทอร์เน็ตแล้วลองอีกครั้ง' }); } finally { set({ opening: false }); }
     },
     online: (id) => { map = HOME; begin(onlineHost(id, events)); },
@@ -135,7 +157,8 @@ export const useGame = create<S>((set, get) => {
       if (!a.ok) get().toast({ text: a.error ?? th.err.invalid, tone: 'error' });
       return a.ok;
     },
-    setSpeed: (i) => { get().host?.setRate?.(SPEEDS[i].rate); if (i !== get().speed) play(i ? 'run' : 'pause'); set({ speed: i }); },
+    setSpeed: (i) => { get().host?.setRate?.(SPEEDS[i].rate); if (i !== get().speed) play(i ? 'run' : 'pause'); set({ speed: i, skip: undefined }); },
+    skipAhead: () => { const s = get(); if (s.skip !== undefined) { s.setSpeed(s.skip); return; } s.host?.setRate?.(SKIP_RATE); play('run'); set({ skip: s.speed, skipFrom: s.view!.time }); },
     pickProvince: (id, tab = 'info') => { if (id) play(map.byId[id].terrain === 'sea' ? 'water' : 'tap'); set({ province: id, provinceTab: tab, armies: [], target: undefined, panel: undefined }); },
     pickArmies: (ids, add) => { const a = get().view?.armies[ids[0]]; if (a) play(corpsOf(a)); set((s) => ({ armies: add ? [...new Set([...s.armies, ...ids])] : ids, province: undefined, target: undefined, panel: undefined })); },
     setTarget: (target) => { if (target) play('tap'); set({ target }); },

@@ -150,7 +150,7 @@ export type NotifyKind =
   | 'buildDone' | 'recruitDone' | 'armyArrived' | 'attacked' | 'battleWon' | 'battleLost' | 'cityTaken' | 'cityLost'
   | 'rebellion' | 'shortage' | 'proposal' | 'proposalAccepted' | 'proposalRejected' | 'warDeclared' | 'relationChanged'
   | 'spySuccess' | 'spyFailed' | 'spyCaught' | 'enemySpyCaught' | 'researchDone' | 'floodSoon' | 'floodEnd'
-  | 'voyageTraded' | 'voyageHome' | 'vassalAttacked' | 'marketTrade' | 'mercLeft' | 'eliminated' | 'blockaded' | 'blockadeEnd' | 'fortFire' | 'event' | 'eventDone' | 'leaderUp' | 'leaderFell' | 'leaderFled';
+  | 'voyageTraded' | 'voyageHome' | 'vassalAttacked' | 'marketTrade' | 'mercLeft' | 'eliminated' | 'blockaded' | 'blockadeEnd' | 'fortFire' | 'event' | 'eventDone' | 'questDone' | 'leaderUp' | 'leaderFell' | 'leaderFled';
 export type GameNotification = {
   id: string; playerId: PlayerId; kind: NotifyKind; priority: 'low' | 'normal' | 'urgent';
   params: Record<string, string | number>; provinceId?: ProvinceId; createdAt: GameTime; read?: boolean; count?: number;
@@ -167,6 +167,11 @@ export type ScheduledEvent = { id: string; at: GameTime; type: EventType; ref: s
 export type PendingEvent = { id: string; key: string; at: GameTime; expiresAt: GameTime; size: number; provinceId?: ProvinceId; other?: PlayerId };
 /** สถิติของรอบนี้ ใช้กับเหรียญและรูปสรุป */
 export type Tally = { won: number; lost: number; sea: number; taken: number; citiesLost: number; felled: number; events: number; best?: { name: string; level: number; wins: number } };
+export type QuestKind = 'take' | 'build' | 'recruit' | 'win' | 'study' | 'hold';
+/** base = ค่าที่วัดได้ตอนรับเป้าหมาย, size = ตัวคูณรางวัลตามขนาดอาณาจักร */
+export type Quest = { id: string; kind: QuestKind; target?: ProvinceId; base: number; need: number; at: GameTime; until: GameTime; size: number };
+/** told = ฉากที่เล่าแล้ว, read = ผู้เล่นฟังถึงฉากที่เท่าไร, fired = จังหวะที่เกิดแล้ว, waves = ทัพข้าศึกที่เดินตามบท */
+export type TaleState = { id: string; hero: string; told: string[]; read: number; fired: string[]; waves: ArmyId[] };
 export type Difficulty = 'easy' | 'normal' | 'hard';
 /** จังหวะของรอบ ไม่มีค่า = รอบเต็ม */
 export type Pace = 'short';
@@ -181,11 +186,12 @@ export type PlayerState = {
   /** ยุทธศาสตร์ที่ตั้งไว้ให้ AI แบบกฎเดินทัพตาม เห็นเฉพาะเจ้าของ */
   plan?: WarPlan;
   /** เหตุการณ์ที่รอเลือก และวันที่จะเกิดครั้งถัดไป */ event?: PendingEvent; nextEvent?: number; lastEvents?: string[];
+  /** เป้าหมายเล็ก ๆ ที่กำลังทำ */ quest?: Quest; nextQuest?: number; lastQuest?: QuestKind; questsDone?: number;
   /** แม่ทัพที่รอดกลับมา รอคุมทัพใหม่ */ bench?: Leader[]; fallen?: FallenLeader[]; tally?: Tally;
 };
 export type ChatMessage = { id: string; from: PlayerId; to: 'all' | 'coalition' | PlayerId; text: string; at: GameTime };
 export type RoundResult = {
-  winners: PlayerId[]; reason: 'solo' | 'coalition' | 'time'; day: number; ranking: { player: PlayerId; points: number; provinces: number }[];
+  winners: PlayerId[]; reason: 'solo' | 'coalition' | 'time' | 'tale'; day: number; ranking: { player: PlayerId; points: number; provinces: number }[];
 };
 
 export type GameState = {
@@ -195,7 +201,7 @@ export type GameState = {
   coalitions: Record<string, Coalition>; market: Record<string, MarketOrder>; trades: MarketTrade[];
   ports: Record<PortId, Partial<Record<ResourceKey, number>>>; spies: Record<string, Spy>; effects: Record<string, TimedEffect>;
   battles: Record<ProvinceId, BattleState>; reports: BattleReport[]; notifications: GameNotification[];
-  news: NewsIssue[]; pendingNews: NewsItem[]; chat: ChatMessage[]; result?: RoundResult;
+  news: NewsIssue[]; pendingNews: NewsItem[]; chat: ChatMessage[]; result?: RoundResult; /** โหมดเนื้อเรื่อง */ tale?: TaleState;
 };
 
 /** รูปร่างเดียวกับ GameState แต่ตัดสิ่งที่ผู้เล่นไม่ควรรู้ออกแล้ว กฎและ UI จึงใช้ฟังก์ชันชุดเดียวกันได้ */

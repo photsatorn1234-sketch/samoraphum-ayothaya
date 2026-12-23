@@ -59,7 +59,7 @@ export function viewFor(s: GameState, m: MapIndex, pid: PlayerId): PlayerView {
     reports: s.reports.filter((r) => r.att.owners.includes(pid) || r.def.owners.includes(pid)).slice(-40),
     notifications: s.notifications.filter((n) => n.playerId === pid), news: s.news.slice(-14), pendingNews: [],
     chat: s.chat.filter((c) => c.to === 'all' || c.from === pid || c.to === pid || (c.to === 'coalition' && !!me.coalition && s.players[c.from]?.coalition === me.coalition)).slice(-100),
-    ...(s.result ? { result: s.result } : {}),
+    ...(s.result ? { result: s.result } : {}), ...(s.tale ? { tale: { ...s.tale, waves: [], fired: [] } } : {}),
   };
 }
 

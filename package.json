@@ -19,6 +19,7 @@
     "build:map": "tsx scripts/build-map.ts",
     "sim:battle": "tsx scripts/sim-battle.ts",
     "sim:round": "tsx scripts/sim-round.ts",
+    "sim:tale": "tsx scripts/sim-tale.ts",
     "build:vercel": "pnpm --filter client build && node scripts/build-vercel.mjs"
   },
   "devDependencies": {
