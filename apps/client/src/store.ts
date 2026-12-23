@@ -6,6 +6,7 @@ import { SPEEDS } from './net/connection.ts';
 import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
+import { keepMedals, readMedals, type Medals } from './medals.ts';
 import { armsAt, corpsOf } from './forces.ts';
 import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
 
@@ -29,12 +30,13 @@ export type GuideMemo = { done: string[]; seen: string[]; off: boolean; first?: 
 const GUIDE_KEY = 'samo-guide';
 const readGuide = (): GuideMemo => { try { const g = JSON.parse(localStorage.getItem(GUIDE_KEY) ?? 'null') as Partial<GuideMemo> | null; if (g) return { done: Array.isArray(g.done) ? g.done : [], seen: Array.isArray(g.seen) ? g.seen : [], off: !!g.off }; } catch { /* เริ่มใหม่ */ } return { done: [], seen: [], off: false, first: true }; };
 export type NewsTab = 'news' | 'alerts' | 'battles' | 'chat';
-export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string; chat?: true };
+export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string; chat?: true; medal?: true };
 type S = {
   host?: Host; view?: PlayerView; clock?: Clock; status?: string; speed: number; pending: number;
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
   brain?: BrainConfig; brainStatus?: BrainStatus; setBrain: (c?: BrainConfig) => void; letters: number; letterFrom?: string; newsTab: NewsTab;
   trails: boolean; setTrails: (on: boolean) => void; motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
+  /** เหตุการณ์ที่ย่อไว้ก่อน */ later?: string; /** เวลาจริงที่เริ่มหรือกลับมาเล่นรอบนี้ */ began: number; rankTab: 'rank' | 'feats'; medals: Medals; award: (ids: string[]) => void;
   provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
@@ -48,7 +50,7 @@ export const notifyText = (n: GameNotification) => fill(th.notify[n.kind], n.par
 /** เสียงของเหตุการณ์ที่เกิดกับเรา และเสียงตอบรับคำสั่ง */
 const CUE: Partial<Record<GameNotification['kind'], Sfx>> = {
   buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', floodSoon: 'storm', mercLeft: 'deny', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'burn', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
-  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon',
+  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon', event: 'offer', leaderUp: 'learned', leaderFell: 'lose', leaderFled: 'arrive',
 };
 const LOUD: Sfx[] = ['blockade', 'burn', 'war', 'lost', 'taken', 'gong', 'win', 'lose'];
 const SENT: Partial<Record<Command['type'], Sfx>> = { moveArmy: 'march', recruit: 'recruit', build: 'build', research: 'page', chat: 'page', propose: 'page', portTrade: 'coin', placeOrder: 'coin', sendVoyage: 'arrive', hireSpy: 'spy', moveSpy: 'spy', startMission: 'spy', mergeArmies: 'recruit', splitArmy: 'recruit' };
@@ -58,7 +60,7 @@ export const useGame = create<S>((set, get) => {
     onView: (view, clock) => {
       const s = get(), fresh = s.view ? view.notifications.filter((n) => !n.read && !s.view!.notifications.some((o) => o.id === n.id)) : [];
       set({ view, clock, armies: s.armies.filter((id) => view.armies[id]?.owner === view.me) });
-      for (const n of fresh.filter((x) => x.priority !== 'low').slice(-3)) get().toast({ text: notifyText(n), tone: n.priority === 'urgent' ? 'urgent' : 'normal', provinceId: n.provinceId });
+      for (const n of fresh.filter((x) => x.priority !== 'low' && x.kind !== 'event').slice(-3)) get().toast({ text: notifyText(n), tone: n.priority === 'urgent' ? 'urgent' : 'normal', provinceId: n.provinceId });
       const mail = s.view ? view.chat.filter((c) => c.from !== view.me && !s.view!.chat.some((o) => o.id === c.id)) : [];
       if (mail.length) {
         const reading = s.panel === 'news' && s.newsTab === 'chat' && !s.folded.panel;
@@ -69,7 +71,7 @@ export const useGame = create<S>((set, get) => {
       // เรื่องสำคัญที่สุดในรอบนี้ได้เสียงก่อน เปิดได้ไม่เกินสองเสียงพร้อมกัน
       const cues = [...new Set(fresh.map((n) => (n.kind === 'relationChanged' && warsOf(view, view.me).length < warsOf(s.view!, view.me).length ? 'peace' : CUE[n.kind])).filter((x): x is Sfx => !!x))];
       if (urgent && urgent.id !== last) { last = urgent.id; if (!cues.some((c) => LOUD.includes(c))) cues.unshift('gong'); }
-      const has = (...k: GameNotification['kind'][]) => fresh.some((n) => k.includes(n.kind)), tone = has('cityLost', 'warDeclared', 'attacked', 'rebellion') ? 'bad' : has('cityTaken', 'battleWon', 'researchDone') ? 'good' : undefined;
+      const has = (...k: GameNotification['kind'][]) => fresh.some((n) => k.includes(n.kind)), tone = has('cityLost', 'warDeclared', 'attacked', 'rebellion') ? 'bad' : has('cityTaken', 'battleWon', 'researchDone', 'leaderUp') ? 'good' : undefined;
       if (tone) set({ edge: { n: (s.edge?.n ?? 0) + 1, tone } });
       if (s.view && toGameDay(view.time) > toGameDay(s.view.time) && !cues.length) play('dawn');
       if (mail.length) cues.push('letter');
@@ -88,8 +90,17 @@ export const useGame = create<S>((set, get) => {
       const brain = { ...s.brain, spent: brainStatus.spent }; keepBrain(brain); return { brainStatus, brain };
     }),
   };
-  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined }); host.setBrain?.(get().brain); };
+  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined, later: undefined, began: Date.now() }); host.setBrain?.(get().brain); };
   return {
+    began: 0, rankTab: 'rank', medals: readMedals(),
+    award: (ids) => {
+      const v = get().view!, fresh = ids.filter((id) => !get().medals[id]);
+      if (!fresh.length) return;
+      const medals = { ...get().medals, ...Object.fromEntries(fresh.map((id) => [id, { kingdom: v.players[v.me].kingdom, day: toGameDay(v.time), at: Date.now() }])) };
+      keepMedals(medals); set({ medals });
+      for (const id of fresh.slice(0, 3)) get().toast({ text: `ได้เหรียญ ${th.feat[id][0]}: ${th.feat[id][1]}`, tone: 'normal', medal: true });
+      play('learned');
+    },
     provinceTab: 'info', guide: readGuide(), snooze: {},
     setGuide: (g) => { const guide = { ...get().guide, first: undefined, ...g }; try { localStorage.setItem(GUIDE_KEY, JSON.stringify(guide)); } catch { /* ไม่จำ */ } set({ guide }); },
     speed: 0, pending: 0, armies: [], toasts: [], audio: readAudio(), endSeen: false,

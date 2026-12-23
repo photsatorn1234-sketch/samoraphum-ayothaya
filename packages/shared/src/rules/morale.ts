@@ -28,7 +28,7 @@ export function moraleTarget(s: GameState, m: MapIndex, id: ProvinceId): { targe
     let short = 0;
     for (const k of Object.keys(M.shortage) as ResourceKey[]) if (pl.deficitHours[k]) short += M.shortage[k]! * Math.min(M.shortageMaxDays, Math.ceil(pl.deficitHours[k]! / 24));
     add('shortage', -short);
-    for (const e of Object.values(s.effects)) if (e.until > s.time && e.kind !== 'scout' && (e.provinceId === id || (e.playerId === pl.id && !e.provinceId))) add(e.kind, e.value);
+    for (const e of Object.values(s.effects)) if (e.until > s.time && e.kind !== 'scout' && e.kind !== 'output' && (e.provinceId === id || (e.playerId === pl.id && !e.provinceId))) add(e.kind, e.value);
   }
   return { target: Math.min(100, Math.max(0, lines.reduce((n, l) => n + l.value, 0))), lines };
 }

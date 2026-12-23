@@ -5,7 +5,8 @@ import { HOUR, toGameDay } from '../time.ts';
 import { NEUTRAL, REBELS, type Army, type BattleSide, type GameState, type ProvinceId, type UnitKey } from '../types/index.ts';
 import { damageOnCapture } from './buildings.ts';
 import { drown, fightRound, fortDamage, shell, type BattleCtx, type Fighter } from './combat.ts';
-import { alive, armiesAt, cancelEvent, gain, getModifier, isFlooded, isPlayer, level, nameOf, newId, news, notify, provincesOf, schedule, type Sim } from './core.ts';
+import { alive, armiesAt, cancelEvent, gain, getModifier, isFlooded, isPlayer, level, nameOf, newId, news, notify, provincesOf, schedule, tallyOf, type Sim } from './core.ts';
+import { leaderBonus, leaderLost, promote } from './leaders.ts';
 import { canAttack, canAttackProvince, hostileAt } from './diplomacy.ts';
 import type { MapIndex } from './map.ts';
 import { findPath, removeArmy, setCourse } from './movement.ts';
@@ -24,7 +25,7 @@ export function battleCtx(s: GameState, m: MapIndex, prov: ProvinceId, defender:
 }
 export const fighter = (s: GameState, m: MapIndex, a: Army, prov: ProvinceId): Fighter => ({
   army: a, noPowder: isPlayer(s, a.owner) && !!s.players[a.owner].deficitHours.gunpowder,
-  mult: (a.groups.some((g) => g.key === 'general') ? 1 + B.army.generalBonus : 1) * (m.byId[prov].terrain === 'mountain' ? getModifier(s, a.owner, 'combat.mountain').mult : 1),
+  mult: (a.groups.some((g) => g.key === 'general') ? 1 + B.army.generalBonus + leaderBonus(s, m, a, prov) : 1) * (m.byId[prov].terrain === 'mountain' ? getModifier(s, a.owner, 'combat.mountain').mult : 1),
 });
 
 /** แบ่งฝ่ายในจังหวัด: เจ้าเมือง (หรือผู้มาก่อน) เป็นฝ่ายรับ */
@@ -79,8 +80,14 @@ function endBattle({ s, m, rng }: Sim, prov: ProvinceId) {
   for (const [side, won] of [[b.att, winner === 'att'], [b.def, winner === 'def']] as const) for (const o of side.owners) {
     if (winner !== 'draw') notify(s, o, won ? 'battleWon' : 'battleLost', { province: m.byId[prov].name, report: b.id }, prov);
     if (!won) for (const a of Object.values(s.armies)) if (a.owner === o && a.leg?.from === prov && a.leg.departAt === s.time) {
-      if (rng() < B.army.generalDeathOnLoss) a.groups = a.groups.filter((g) => g.key !== 'general');
+      if (rng() < B.army.generalDeathOnLoss) { leaderLost(s, a, 1); a.groups = a.groups.filter((g) => g.key !== 'general'); }
     }
+  }
+  if (winner !== 'draw') {
+    const [win, lose] = winner === 'att' ? [b.att, b.def] : [b.def, b.att], size = (Object.values(lose.start) as number[]).reduce((n, x) => n + x, 0);
+    for (const o of win.owners) if (isPlayer(s, o)) { const t = tallyOf(s.players[o]); t.won++; if (b.naval) t.sea++; }
+    for (const o of lose.owners) if (isPlayer(s, o)) tallyOf(s.players[o]).lost++;
+    for (const a of here) if (a.leader && win.owners.includes(a.owner)) promote({ s, m }, a, size >= B.leader.bigFoe ? 2 : 1, true);
   }
   if (b.naval && winner !== 'draw') { const [w, l] = winner === 'att' ? [b.att, b.def] : [b.def, b.att]; if (l.owners.some((o) => isPlayer(s, o))) news(s, 'seaBattle', { a: nameOf(s, w.owners[0]), b: nameOf(s, l.owners.find((o) => isPlayer(s, o))), province: m.byId[prov].name }); }
   recover({ s, m }, prov, b.att); recover({ s, m }, prov, b.def);
@@ -180,9 +187,11 @@ export function capture(sim: Sim, prov: ProvinceId, eventId: string) {
     p.morale = m.byId[prov].coreOf === s.players[by].kingdom ? B.morale.base : B.morale.afterCapture;
     news(s, 'captured', { a: nameOf(s, by), b: nameOf(s, was), province: name });
     notify(s, by, 'cityTaken', { province: name }, prov);
+    tallyOf(s.players[by]).taken++;
+    if (was && isPlayer(s, was) && !provincesOf(s, was).length) tallyOf(s.players[by]).felled++;
   }
   notify(s, was, 'cityLost', { province: name, enemy: nameOf(s, by) }, prov);
-  if (isPlayer(s, was)) onLoss(sim, was, prov);
+  if (isPlayer(s, was)) { tallyOf(s.players[was]).citiesLost++; onLoss(sim, was, prov); }
   onProvinceChanged(sim, prov);
 }
 function onLoss({ s, m }: Sim, pid: string, prov: ProvinceId) {

@@ -11,6 +11,8 @@ import { commandSchema, execute, type Command } from './commands.ts';
 import { capture, combatTick, navalHour, onProvinceChanged } from './conquest.ts';
 import { fail, armiesAt, news, notify, schedule, type Result, type Sim } from './core.ts';
 import { dailyDiplomacy, setRelation } from './diplomacy.ts';
+import { dailyEvents } from './events.ts';
+import { nameLeaders } from './leaders.ts';
 import { applyHourlyEconomy, hurt, prune } from './economy.ts';
 import { viewFor } from './fog.ts';
 import type { MapIndex } from './map.ts';
@@ -44,7 +46,7 @@ registerHandler('hour', (sim) => {
 registerHandler('day', (sim) => {
   const { s, m, rng } = sim, day = toGameDay(s.time), now = season(day), next = season(day + 1);
   for (const e of Object.values(s.effects)) if (e.until <= s.time) delete s.effects[e.id];
-  dailyDiplomacy(sim); dailyTrade(sim); applyDailyMorale(sim); rollRebellions(sim);
+  dailyDiplomacy(sim); dailyTrade(sim); applyDailyMorale(sim); rollRebellions(sim); nameLeaders(s); dailyEvents(sim);
   for (const p of Object.values(s.provinces)) {
     const def = m.byId[p.id];
     if (p.owner || def.terrain === 'sea') continue;
@@ -148,6 +150,7 @@ export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Di
       .forEach((p) => createArmy(s, seat.id, p.id, mkGroups(S.garrison)));
     schedule(s, HOUR + i * 7, 'aiThink', seat.id);
   });
+  nameLeaders(s);
   // ชายแดนติดกันเริ่มด้วยพักรบ ไม่ให้ใครถูกกลืนก่อนตั้งตัว
   for (const e of m.def.edges) {
     const [a, b] = [m.byId[e.a].coreOf, m.byId[e.b].coreOf].map((k) => k && Object.values(s.players).find((p) => p.kingdom === k)?.id);

@@ -117,6 +117,9 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
     else if (r !== 'forestGoods' && me.stock[r] < 60 && inc.net[r] < 5 && stock.coin > reserve + 250 && (r !== 'gunpowder' || me.research.includes('matchlock'))) { out.push({ type: 'placeOrder', side: 'buy', resource: r, qty: 50, price: +(FAIR[r]! * 1.2).toFixed(2) }); stock.coin -= 75 * FAIR[r]!; }
   }
 
+  // ดินปืนหมดคลังแล้วปืนยิงไม่ออก: ซื้อล็อตเล็กแม้เงินจะไม่เหลือเฟือ
+  if (portAt && me.deficitHours.gunpowder && stock.coin > 80) { const q = Math.min(30, Math.floor((stock.coin - 20) / 12)); out.push({ type: 'portTrade', provinceId: portAt.id, resource: 'gunpowder', qty: q }); stock.coin -= q * 12; }
+
   // ---- เกณฑ์ทหาร ----
   const riceOk = inc.net.rice > 0 || me.stock.rice + inc.net.rice * 8 > 0, coinOk = inc.net.coin > 0 || me.stock.coin + inc.net.coin * 12 > 0;
   const danger = own.reduce((n, p) => n + hostileNear(p.id, 2), 0);

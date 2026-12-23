@@ -7,11 +7,12 @@ import { armiesAt, cancelByRef, fail, getModifier, isPlayer, level, notify, ok, 
 import { boatsOf, carryOf, landCount } from './armies.ts';
 import { canAttackProvince, canPass, hostileAt } from './diplomacy.ts';
 import { seasonMod } from './seasons.ts';
+import { leaderLost, leaderSpeed } from './leaders.ts';
 import { onProvinceChanged } from './conquest.ts';
 
 export function armySpeed(s: GameState, a: Army, water: boolean): number {
   const boats = boatsOf(a), use = water ? boats : a.groups.filter((g) => g.key !== 'general');
-  return Math.min(...use.map((g) => UNITS[g.key].speedKmh)) * (water ? getModifier(s, a.owner, 'speed.boat').mult : 1);
+  return Math.min(...use.map((g) => UNITS[g.key].speedKmh)) * leaderSpeed(a) * (water ? getModifier(s, a.owner, 'speed.boat').mult : 1);
 }
 /** ใช้เส้นทางนี้ได้ไหม คืนข้อความถ้าไม่ได้ */
 export function edgeBlocked(a: Army, kind: EdgeKind): string | undefined {
@@ -121,4 +122,4 @@ export function positionAt(m: MapIndex, a: Army, t: number): Pt {
   const f = m.byId[a.leg.from].center, g = m.byId[a.leg.to].center, k = Math.min(1, Math.max(0, (t - a.leg.departAt) / (a.leg.arriveAt - a.leg.departAt)));
   return { x: f.x + (g.x - f.x) * k, y: f.y + (g.y - f.y) * k };
 }
-export const removeArmy = (s: GameState, id: string) => { delete s.armies[id]; cancelByRef(s, id); };
+export const removeArmy = (s: GameState, id: string) => { const a = s.armies[id]; if (a) leaderLost(s, a); delete s.armies[id]; cancelByRef(s, id); };

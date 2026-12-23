@@ -7,6 +7,8 @@ import { ArmyPanel, MoveBar } from './panels/Army.tsx';
 import { GuidePanel } from './panels/Guide.tsx';
 import { ProvincePanel } from './panels/Province.tsx';
 import { DiplomacyPanel, NewsPanel, RankPanel, Ranking, ResearchPanel, SettingsPanel, SpiesPanel, TradePanel } from './panels/Realm.tsx';
+import { EventCard, MedalWatch } from './Story.tsx';
+import { ShareResult } from './Share.tsx';
 import { map, useGame, type Panel, type Part } from './store.ts';
 import { Fold, num, signed, useNow, useView } from './ui.tsx';
 
@@ -40,19 +42,19 @@ function NavBar() {
 }
 function Toasts() {
   const toasts = useGame((s) => s.toasts), { look, drop } = useGame.getState();
-  return <div className="toasts" aria-live="polite">{toasts.map((t) => <button key={t.id} className={t.tone} onClick={() => { if (t.provinceId) look(t.provinceId); if (t.chat) { const g = useGame.getState(); g.set({ newsTab: 'chat', panel: undefined }); g.open('news'); } drop(t.id); }}>{t.text}</button>)}</div>;
+  return <div className="toasts" aria-live="polite">{toasts.map((t) => <button key={t.id} className={t.tone} onClick={() => { if (t.provinceId) look(t.provinceId); if (t.medal) { const g = useGame.getState(); g.set({ rankTab: 'feats', panel: undefined }); g.open('rank'); } if (t.chat) { const g = useGame.getState(); g.set({ newsTab: 'chat', panel: undefined }); g.open('news'); } drop(t.id); }}>{t.text}</button>)}</div>;
 }
 function End() {
   const v = useView(), seen = useGame((s) => s.endSeen), { set, leave } = useGame.getState(), r = v.result, out = v.players[v.me].eliminatedAt !== undefined;
   if (seen || (!r && !out)) return null;
   const won = r?.winners.includes(v.me);
-  return <div className="modal">{won && <div className="petals" aria-hidden>{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-((i * 0.83) % 7)}s`, animationDuration: `${6 + (i % 5)}s`, scale: String(0.7 + (i % 4) * 0.2) }} />)}</div>}<div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถึงคะแนนครองแผ่นดินก่อนใคร' : 'สหพันธมิตรถึงคะแนนครองแผ่นดินร่วมกัน'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><Ranking need={pointsToWin(map, toGameDay(v.time))} /><div className="acts"><button className="main" onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
+  return <div className="modal">{won && <div className="petals" aria-hidden>{Array.from({ length: 26 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${-((i * 0.83) % 7)}s`, animationDuration: `${6 + (i % 5)}s`, scale: String(0.7 + (i % 4) * 0.2) }} />)}</div>}<div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถึงคะแนนครองแผ่นดินก่อนใคร' : 'สหพันธมิตรถึงคะแนนครองแผ่นดินร่วมกัน'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><ShareResult /><Ranking need={pointsToWin(map, toGameDay(v.time))} /><div className="acts"><button onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
 }
 const PANELS: Record<Panel, () => ReactNode> = { guide: GuidePanel, research: ResearchPanel, diplomacy: DiplomacyPanel, trade: TradePanel, spies: SpiesPanel, news: NewsPanel, rank: RankPanel, settings: SettingsPanel };
 export function Hud() {
   const { province, armies, panel, status, pending, folded, edge } = useGame(), v = useView(), P = panel && PANELS[panel];
   return <div className={`hud ${province || armies.length || panel ? (folded.panel ? 'tucked' : 'busy') : ''} ${folded.top ? 'topfold' : ''} ${folded.nav ? 'navfold' : ''}`}>
-    {edge && <i key={edge.n} className={`edge ${edge.tone}`} aria-hidden />}<TopBar /><Toasts /><Advisor />
+    {edge && <i key={edge.n} className={`edge ${edge.tone}`} aria-hidden />}<TopBar /><Toasts /><Advisor /><MedalWatch /><EventCard />
     {P && <P />}{province && <ProvincePanel key={province} id={province} />}{armies.length > 0 && <ArmyPanel key={armies.join()} ids={armies} />}
     <MoveBar /><Speed /><NavBar />
     {status && <p className="status">{status}</p>}{pending > 0 && useGame.getState().host?.kind === 'online' && <p className="status">กำลังส่งคำสั่ง</p>}

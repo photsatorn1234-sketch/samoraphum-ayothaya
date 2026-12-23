@@ -4,6 +4,7 @@ import {
   unitCount, armiesAt, isPlayer, RESOURCE_KEYS, type BuildingGroup, type BuildingKey, type UnitKey,
 } from 'shared';
 import { Res } from '../icons.tsx';
+import { Bench } from '../Story.tsx';
 import { map, useGame } from '../store.ts';
 import { Act, Bar, Num, Panel, Price, Progress, Tabs, dur, num, signed, useNow, useView, why } from '../ui.tsx';
 
@@ -80,6 +81,6 @@ function Recruit({ id, now }: { id: string; now: number }) {
     <ul className="cards">{list.filter((x) => !locked(x)).map(({ k, count, c }) => <li key={k}><div className="cardhead"><b>{th.unit[k]}</b><span className="muted">{UNITS[k].hp > 0 && `โจมตี ${UNITS[k].atk} ป้องกัน ${UNITS[k].def} HP ${UNITS[k].hp} เร็ว ${UNITS[k].speedKmh}`}</span></div>
       <p>{th.unitDesc[k]}</p><div className="line"><Price cost={unitCost(v, v.me, k)} have={me.stock} times={count} /><span className="muted">{dur(recruitHours(v, id, k) * 60)}</span></div>
       <div className="line"><span className="muted">ค่าเลี้ยงต่อวัน</span><Price cost={UNITS[k].upkeep} times={count} /></div>
-      <div className="acts">{k !== 'general' && <Num label={`จำนวน${th.unit[k]}`} value={count} min={1} max={20} onChange={(q) => setN({ ...n, [k]: Math.round(q) })} />}<Act guide={`recruit-${k}`} kind="main" why={why(c)} onClick={() => void send({ type: 'recruit', provinceId: id, unit: k, count })}>เกณฑ์</Act></div></li>)}</ul>
+      {k === 'general' && <Bench />}<div className="acts">{k !== 'general' && <Num label={`จำนวน${th.unit[k]}`} value={count} min={1} max={20} onChange={(q) => setN({ ...n, [k]: Math.round(q) })} />}<Act guide={`recruit-${k}`} kind="main" why={why(c)} onClick={() => void send({ type: 'recruit', provinceId: id, unit: k, count })}>เกณฑ์</Act></div></li>)}</ul>
     <h3>ยังเกณฑ์ไม่ได้</h3><ul className="plain">{list.filter(locked).map(({ k, c }) => <li key={k}><span>{th.unit[k]}</span><small>{why(c)}</small></li>)}</ul></>;
 }

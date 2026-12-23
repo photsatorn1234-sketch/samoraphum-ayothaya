@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { UNITS, armyPower, armyUpkeep, boatsOf, cargoCap, carryOf, findPath, forecastAttack, landCount, moraleMax, th, unitCount, type Forecast, type Stance, type UnitKey } from 'shared';
+import { B, UNITS, leaderTitle, armyPower, armyUpkeep, boatsOf, cargoCap, carryOf, findPath, forecastAttack, landCount, moraleMax, th, unitCount, type Forecast, type Stance, type UnitKey } from 'shared';
+import { LeaderCard } from '../Story.tsx';
 import { NOTE, oddsWord } from '../guide.ts';
 import { map, useGame } from '../store.ts';
 import { Act, Bar, Num, Panel, Price, dur, num, useNow, useView } from '../ui.tsx';
@@ -19,7 +20,8 @@ export function ArmyPanel({ ids }: { ids: string[] }) {
     <Panel title={`ทัพ ${total} กอง`} sub={sub} onClose={() => pickArmies([])}>
       {!a.leg && !a.voyage && <p className="tip">{battle ? 'แตะเมืองอื่นเพื่อถอยทัพ' : 'แตะเมืองปลายทางบนแผนที่เพื่อสั่งเดินทัพ'}</p>}
       {a.voyage && <p className="tip">เรือค้าขาย: {a.voyage.phase === 'out' ? 'กำลังไปท่าค้าต่างแดน' : 'กำลังกลับพร้อมสินค้า'}</p>}
-      <ul className="units">{a.groups.map((g) => <li key={g.key}><span>{th.unit[g.key]}</span>{g.key === 'general' ? <span className="muted">ทัพ +15%</span> : <Bar v={(g.hpPool / (g.count * UNITS[g.key].hp)) * 100} tone="jade" />}<b>{g.count}</b>{split && <Num label={`แยก${th.unit[g.key]}`} value={split[g.key] ?? 0} max={g.count} onChange={(n) => setSplit({ ...split, [g.key]: Math.round(n) })} />}</li>)}</ul>
+      {a.leader && <LeaderCard l={a.leader} owner={a.owner} />}
+      <ul className="units">{a.groups.map((g) => <li key={g.key}><span>{th.unit[g.key]}</span>{g.key === 'general' ? <span className="muted">{a.leader ? leaderTitle(v, a.owner, a.leader) : `ทัพ +${Math.round(B.army.generalBonus * 100)}%`}</span> : <Bar v={(g.hpPool / (g.count * UNITS[g.key].hp)) * 100} tone="jade" />}<b>{g.count}</b>{split && <Num label={`แยก${th.unit[g.key]}`} value={split[g.key] ?? 0} max={g.count} onChange={(n) => setSplit({ ...split, [g.key]: Math.round(n) })} />}</li>)}</ul>
       {split && <div className="acts"><Act kind="main" why={taken < 1 || taken >= total ? 'เลือกจำนวนที่จะแยก และเหลือไว้อย่างน้อย 1 กอง' : undefined} onClick={async () => { if (await send({ type: 'splitArmy', armyId: a.id, units: split })) setSplit(undefined); }}>แยก {taken} กอง</Act><button onClick={() => setSplit(undefined)}>ยกเลิก</button></div>}
       <div className="line"><span>ขวัญทัพ</span><Bar v={(a.armyMorale / max) * 100} tone={a.armyMorale < 40 ? 'red' : 'gold'} /><b>{Math.round(a.armyMorale)}</b></div>
       <div className="line"><span className="muted">กำลังรบ {num(armyPower(a))}</span><span className="muted">ค่าเลี้ยง/วัน <Price cost={armyUpkeep(a)} /></span></div>

@@ -5,7 +5,7 @@ import { th } from '../i18n/th.ts';
 import type { Rng } from '../rng.ts';
 import type { MapIndex } from './map.ts';
 import {
-  NEUTRAL, REBELS, type Army, type BuildingKey, type Cost, type EventType, type GameNotification, type GameState, type GameTime, type ModTarget, type NotifyKind,
+  type Tally,  NEUTRAL, REBELS, type Army, type BuildingKey, type Cost, type EventType, type GameNotification, type GameState, type GameTime, type ModTarget, type NotifyKind,
   type PlayerId, type PlayerState, type Province, type ProvinceState, type ResearchKey, type ResourceKey, type Season, type UnitKey,
 } from '../types/index.ts';
 
@@ -41,7 +41,7 @@ export const seasonAt = (t: GameTime): Season => season(toGameDay(t));
 export const isFlooded = (p: Province, t: GameTime) => p.floodable && seasonAt(t) === 'flood';
 export const isCaptured = (m: MapIndex, s: GameState, p: ProvinceState) => !!p.owner && !!s.players[p.owner] && m.byId[p.id].coreOf !== s.players[p.owner].kingdom;
 
-const URGENT: NotifyKind[] = ['attacked', 'cityTaken', 'cityLost', 'warDeclared', 'vassalAttacked', 'eliminated', 'blockaded'];
+const URGENT: NotifyKind[] = ['attacked', 'cityTaken', 'cityLost', 'warDeclared', 'vassalAttacked', 'eliminated', 'blockaded', 'leaderFell'];
 const LOW: NotifyKind[] = ['armyArrived', 'recruitDone', 'marketTrade', 'voyageHome'];
 export function notify(s: GameState, playerId: string | undefined, kind: NotifyKind, params: GameNotification['params'] = {}, provinceId?: string) {
   if (!isPlayer(s, playerId) || s.players[playerId].control === 'ai') return;
@@ -53,6 +53,8 @@ export function notify(s: GameState, playerId: string | undefined, kind: NotifyK
   const mine = s.notifications.filter((n) => n.playerId === playerId);
   if (mine.length > 60) s.notifications.splice(s.notifications.indexOf(mine[0]), 1);
 }
+/** สถิติของรอบนี้ เซฟเก่าที่ยังไม่มีเริ่มนับจากศูนย์ */
+export const tallyOf = (p: PlayerState): Tally => (p.tally ??= { won: 0, lost: 0, sea: 0, taken: 0, citiesLost: 0, felled: 0, events: 0 });
 export const news = (s: GameState, kind: string, params: Record<string, string | number> = {}) => { s.pendingNews.push({ kind, params }); };
 
 export const canPay = (p: PlayerState, c: Cost, times = 1) => (Object.keys(c) as ResourceKey[]).every((k) => p.stock[k] + 1e-6 >= (c[k] ?? 0) * times);
@@ -87,6 +89,7 @@ export function getModifier(s: GameState, pid: PlayerId | undefined, target: Mod
     if (e.kind === 'mult' && e.target === target) out.mult *= e.value;
     if (e.kind === 'add' && e.target === target) out.add += e.value;
   }
+  for (const k in s.effects) { const e = s.effects[k]; if (e.kind === 'output' && e.target === target && e.playerId === pid && e.until > s.time) out.mult *= e.value; }
   return out;
 }
 export const unitResearch = (p: PlayerState, key: UnitKey, need?: ResearchKey) => !need || p.research.some((r) => RESEARCH[r].effects.some((e) => e.kind === 'unlockUnit' && e.unit === key));

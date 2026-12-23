@@ -1,6 +1,6 @@
 /** เนื้อหาบทสอนและคำแนะนำตามเหตุการณ์ คำนวณจากสิ่งที่ผู้เล่นมองเห็นเท่านั้น ตัวเลขดึงจาก balance */
 import {
-  B, armiesAt, armiesOf, armyPower, availableResearch, canBuild, canRecruit, computeDailyIncome, findPath, forecastAttack, hasPort, isCaptured, isFlooded, landCount, nameOf, overawes, pointsToWin, provincesOf, rebellionChance,
+  B, KINGDOMS, armiesAt, armiesOf, armyPower, availableResearch, canBuild, canRecruit, computeDailyIncome, findPath, forecastAttack, hasPort, isCaptured, isFlooded, landCount, nameOf, overawes, pointsToWin, provincesOf, rebellionChance,
   researchCost, season, siteBlock, stockCap, th, toGameDay, unitCount, warsOf, type Army, type BuildingKey, type Forecast, type ForecastNote, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey,
 } from 'shared';
 import { map, useGame } from './store.ts';
@@ -65,7 +65,7 @@ export const LESSONS: Lesson[] = [
     done: (g) => g.own.some((p) => p.recruits.length) || g.v.notifications.some((n) => n.kind === 'recruitDone'), city: (g) => g.me.capital,
     spots: (g) => (g.s.province && g.v.provinces[g.s.province].owner === g.v.me ? [`recruit-${recruitPick(g)}`, 'tab-recruit'] : []), go: (g) => ['พาไป', () => show(g.me.capital, 'recruit')],
     why: () => 'ทหารดาบบุกเมืองเก่ง พลธนูยิงก่อน ไพร่ราบถูกและตั้งรับม้าดี ทหารทุกกองกินข้าวทุกวัน อย่าให้ข้าวต่อวันติดลบนาน' },
-  { id: 'learn', title: (g) => { const k = learnPick(g); return k ? `เรียนตำรา${th.research[k]}` : 'เรียนตำราเล่มแรก'; }, done: (g) => !!g.me.researching || g.me.research.length > 0,
+  { id: 'learn', title: (g) => { const k = learnPick(g); return k ? `เรียนตำรา${th.research[k]}` : 'เรียนตำราเล่มแรก'; }, done: (g) => !!g.me.researching || g.me.research.length > (KINGDOMS[g.me.kingdom].startResearch?.length ?? 0),
     spots: (g) => [`learn-${learnPick(g)}`, ...nav('research')], go: () => ['เปิดตำรา', () => { const s = useGame.getState(); if (s.panel !== 'research') s.open('research'); }],
     why: () => 'ตำราให้ผลถาวรและปลดล็อกทหารใหม่ เรียนได้ทีละเล่ม อย่าปล่อยว่าง จุดแดงที่เมนูตำราแปลว่ายังไม่ได้เรียนอะไร' },
   { id: 'army', title: (g) => { const a = big(g); return a ? `แตะธงทัพที่${name(a.leg?.to ?? a.at)}` : 'แตะธงทัพของคุณ'; }, done: (g) => g.s.armies.length > 0 || g.armies.some((a) => a.leg), city: (g) => big(g)?.at,

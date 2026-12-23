@@ -107,7 +107,11 @@ export const B = {
     freeGarrisonPerPoint: [0, 3, 5, 0, 0, 9], freeArcherPerPoint: [0, 0, 1, 0, 0, 3], freeWalls: [0, 0, 1, 0, 0, 2],
   },
   build: { costGrowth: 1.6, timeGrowth: 1.4, refund: 0.5, roadSpeed: 0.25, movePalaceHours: 24 },
-  army: { disbandRefund: 0.5, generalBonus: 0.15, generalMorale: 10, generalDeathOnLoss: 0.05, baseMoraleMax: 100, restMorale: 5, starveMoralePerDay: 10, startMorale: 80, maxRecruitBatch: 20 },
+  army: { disbandRefund: 0.5, generalBonus: 0.15, generalMorale: 10, generalDeathOnLoss: 0.08, baseMoraleMax: 100, restMorale: 5, starveMoralePerDay: 10, startMorale: 80, maxRecruitBatch: 20 },
+  /** แม่ทัพ: perLevel โบนัสทัพเพิ่มต่อขั้น | skill/skillPerLevel ความสามารถประจำตัว | xp ที่ต้องมีของแต่ละขั้น | escape โอกาสรอดเมื่อทัพแตก */
+  leader: { perLevel: 0.03, skill: 0.08, skillPerLevel: 0.02, morale: 5, moralePerLevel: 5, xp: [0, 3, 8, 15], escape: 0.4, bigFoe: 8 },
+  /** เหตุการณ์: วันแรก ช่วงห่าง เวลาตัดสินใจ (วัน) และขนาดของรางวัลต่อเมือง */
+  events: { firstDay: 3, gapMin: 3, gapMax: 5, expireDays: 2, perCity: 0.04, moraleDays: 4 },
   /** สนามฝึก: ฝึกเร็วขึ้นและขวัญทัพใหม่ต่อระดับ | โรงหมอและอู่เรือ: สัดส่วนที่เสียในศึกแล้วได้คืนต่อระดับ */
   support: { drillSpeed: 0.15, drillMorale: 7, clinic: 0.1, boatRepair: 0.1 },
   /** aboard: กำลังของทหารบกบนเรือ แยกพลยิงกับที่เหลือ | shoreBoat: เรือที่ไม่มีปืนรบกับบก | fort: ความเสียหายต่อเรือต่อชั่วโมงต่อระดับ | raid: เงินต่อวันต่อระดับท่าที่ปิดล้อม */

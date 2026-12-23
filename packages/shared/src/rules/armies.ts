@@ -3,12 +3,13 @@ import { th } from '../i18n/th.ts';
 import { HOUR } from '../time.ts';
 import type { Army, BuildingKey, Cost, GameState, PlayerId, ResourceKey, Stance, UnitGroup, UnitKey } from '../types/index.ts';
 import type { MapIndex } from './map.ts';
+import { leaderMorale, leaderUpkeep, takeLeader } from './leaders.ts';
 import { armiesAt, canPay, fail, getModifier, level, missing, newId, notify, ok, pay, schedule, unitResearch, type Result, type Sim } from './core.ts';
 
 export const mkGroups = (u: Partial<Record<UnitKey, number>>): UnitGroup[] =>
   (Object.keys(u) as UnitKey[]).filter((k) => u[k]).map((k) => ({ key: k, count: u[k]!, hpPool: UNITS[k].hp * u[k]! }));
-export const moraleMax = (s: GameState, a: Pick<Army, 'owner' | 'groups'>) =>
-  B.army.baseMoraleMax + getModifier(s, a.owner, 'armyMorale.max').add + (a.groups.some((g) => g.key === 'general') ? B.army.generalMorale : 0);
+export const moraleMax = (s: GameState, a: Pick<Army, 'owner' | 'groups' | 'leader'>) =>
+  B.army.baseMoraleMax + getModifier(s, a.owner, 'armyMorale.max').add + (a.groups.some((g) => g.key === 'general') ? B.army.generalMorale : 0) + leaderMorale(a);
 
 export function addGroups(into: UnitGroup[], from: UnitGroup[]) {
   for (const g of from) {
@@ -58,7 +59,7 @@ export function orderRecruit({ s, m }: Sim, pid: PlayerId, provinceId: string, k
   q.push({ id: schedule(s, finishAt, 'recruitDone', provinceId), key, count, finishAt });
   return ok;
 }
-export function finishRecruit({ s, m }: Sim, provinceId: string, eventId: string) {
+export function finishRecruit({ s, m, rng }: Sim, provinceId: string, eventId: string) {
   const p = s.provinces[provinceId], r = p.recruits.find((x) => x.id === eventId);
   if (!r || !p.owner) return;
   p.recruits = p.recruits.filter((x) => x !== r);
@@ -72,6 +73,10 @@ export function finishRecruit({ s, m }: Sim, provinceId: string, eventId: string
     addGroups(host.groups, groups);
   } else if (r.key !== 'general') createArmy(s, p.owner, provinceId, groups).armyMorale = fresh;
   else { const a = createArmy(s, p.owner, provinceId, [...mkGroups({ levy: 1 }), ...groups]); a.stance = 'defensive'; }
+  if (r.key === 'general') {
+    const a = armiesAt(s, provinceId).find((x) => x.owner === p.owner && !x.leader && x.groups.some((g) => g.key === 'general'));
+    if (a) a.leader = takeLeader(s, p.owner, rng);
+  }
   notify(s, p.owner, 'recruitDone', { unit: th.unit[r.key], count: r.count, province: m.byId[provinceId].name }, provinceId);
 }
 
@@ -102,6 +107,7 @@ export function splitArmy({ s, m }: Sim, pid: PlayerId, armyId: string, take: Pa
   const b = createArmy(s, pid, a.at, groups, a.stance);
   b.armyMorale = a.armyMorale; b.arrivedAt = a.arrivedAt;
   if (a.via) b.via = a.via;
+  if (a.leader && groups.some((g) => g.key === 'general')) { b.leader = a.leader; delete a.leader; }
   return { ok: true, value: b.id };
 }
 export function mergeArmies({ s }: Sim, pid: PlayerId, ids: string[]): Result {
@@ -113,6 +119,7 @@ export function mergeArmies({ s }: Sim, pid: PlayerId, ids: string[]): Result {
   if (arr.filter((a) => a.groups.some((g) => g.key === 'general')).length > 1) return fail(th.err.oneGeneral);
   const hp = (a: Army) => a.groups.reduce((n, g) => n + g.hpPool, 0), total = arr.reduce((n, a) => n + hp(a), 0) || 1;
   arr[0].armyMorale = arr.reduce((n, a) => n + a.armyMorale * hp(a), 0) / total;
+  const leader = arr.find((a) => a.leader)?.leader; if (leader) arr[0].leader = leader;
   for (const a of arr.slice(1)) { addGroups(arr[0].groups, a.groups); delete s.armies[a.id]; }
   return ok;
 }
@@ -120,6 +127,7 @@ export function disbandArmy({ s }: Sim, pid: PlayerId, armyId: string): Result {
   const a = mine(s, pid, armyId);
   if (typeof a === 'string') return fail(a);
   s.players[pid].manpower += a.groups.reduce((n, g) => n + g.count * UNITS[g.key].manpower, 0) * B.army.disbandRefund;
+  if (a.leader) (s.players[pid].bench ??= []).push(a.leader);
   delete s.armies[armyId];
   return ok;
 }
@@ -130,6 +138,6 @@ export function setStance({ s }: Sim, pid: PlayerId, armyId: string, stance: Sta
 }
 export const armyUpkeep = (a: Army): Cost => {
   const c: Cost = {};
-  for (const g of a.groups) for (const k of Object.keys(UNITS[g.key].upkeep) as ResourceKey[]) c[k] = (c[k] ?? 0) + UNITS[g.key].upkeep[k]! * g.count;
+  for (const g of a.groups) for (const k of Object.keys(UNITS[g.key].upkeep) as ResourceKey[]) c[k] = (c[k] ?? 0) + UNITS[g.key].upkeep[k]! * g.count * (k === 'rice' ? leaderUpkeep(a) : 1);
   return c;
 };

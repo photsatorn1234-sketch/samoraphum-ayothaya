@@ -1,4 +1,4 @@
-import type {
+import type { LeaderSkill,
   BuildingGroup, BuildingKey, KingdomId, MissionKind, NotifyKind, ProposalKind, Relation, ResearchBranch, ResearchKey, ResourceKey, Season, Stance, Terrain, UnitKey,
 } from '../types/index.ts';
 
@@ -63,7 +63,7 @@ export const th = {
   }),
   morale: rec<string>({
     base: 'ค่าพื้นฐาน', capital: 'ใกล้เมืองหลวง', temple: 'วัด', walls: 'กำแพงเมือง', core: 'เมืองเดิมของอาณาจักร', recentCapture: 'เพิ่งถูกยึด', garrison: 'มีทัพประจำการ', wars: 'รบหลายศึก',
-    enemyNear: 'ข้าศึกอยู่ใกล้', shortage: 'ขาดแคลนทรัพยากร', incite: 'จารชนปลุกปั่น', burn: 'ยุ้งฉางถูกเผา', betrayal: 'เสียสัตย์ต่อพันธมิตร', freedom: 'ประกาศแข็งเมือง',
+    enemyNear: 'ข้าศึกอยู่ใกล้', shortage: 'ขาดแคลนทรัพยากร', incite: 'จารชนปลุกปั่น', burn: 'ยุ้งฉางถูกเผา', betrayal: 'เสียสัตย์ต่อพันธมิตร', freedom: 'ประกาศแข็งเมือง', event: 'ผลจากเหตุการณ์',
   }) as Record<string, string>,
   err: {
     notYours: 'เมืองนี้ไม่ใช่ของคุณ', notYourArmy: 'ทัพนี้ไม่ใช่ของคุณ', maxLevel: 'ถึงระดับสูงสุดแล้ว', busy: 'กำลังก่อสร้างอยู่', terrain: 'ภูมิประเทศไม่เหมาะ', needWater: 'ต้องอยู่ริมน้ำหรือชายฝั่ง',
@@ -81,11 +81,23 @@ export const th = {
     researchDone: 'เรียนตำรา{research}สำเร็จ', floodSoon: 'พรุ่งนี้น้ำหลาก ทัพบกในที่ลุ่มจะช้าลงและเสียกำลัง', floodEnd: 'พรุ่งนี้น้ำลด เข้าสู่ฤดูเดินทัพ', voyageTraded: 'เรือสำเภาค้าขายที่{port}แล้ว ได้เงิน {coin}', voyageHome: 'เรือสำเภากลับถึง{province}',
     vassalAttacked: 'ประเทศราช{player}ถูกโจมตีที่{province}', marketTrade: '{side} {resource} {qty} หน่วย ราคา {price}', mercLeft: 'กองอาสาสลายตัวเพราะขาดเงิน', eliminated: 'อาณาจักรของคุณเสียเมืองทั้งหมดแล้ว',
     blockaded: 'กองเรือ{enemy}ปิดปากน้ำ{province} รายได้ทางน้ำหยุด', blockadeEnd: 'ปากน้ำ{province}เปิดแล้ว', fortFire: 'ป้อมริมน้ำ{province}ยิงใส่กองเรือ{enemy}',
+    event: 'มีเรื่องให้ตัดสินใจ', eventDone: 'ผลที่เกิดขึ้น: {result}', leaderUp: '{name}ได้เลื่อนเป็นแม่ทัพขั้น {level}', leaderFell: '{name}สิ้นชีพในศึก หลังชนะมา {wins} ครั้ง', leaderFled: '{name}หนีรอดกลับมาได้ เกณฑ์แม่ทัพเพื่อให้คุมทัพอีกครั้ง',
   }),
   news: {
     war: '{a}ประกาศสงครามกับ{b}', betrayal: '{a}เสียสัตย์ โจมตีคู่สัญญา{b}', treaty: '{a}กับ{b}: {relation}', captured: '{a}ยึด{province}จาก{b}', seaBattle: '{a}ชนะศึกทางน้ำเหนือ{b}ที่{province}', blockade: 'กองเรือ{a}ปิดปากน้ำ{province}ของ{b}', rebelWin: '{province}แข็งข้อ หลุดจากมือ{a}', rebellion: 'เกิดกบฏที่{province}',
     spyCaught: '{b}จับจารชนของ{a}ได้', bigBuild: '{a}สร้าง{building}ระดับ {level} ที่{province}', freedom: '{a}ประกาศแข็งเมืองจาก{b}', eliminated: '{a}สิ้นอำนาจ', coalition: '{a}เข้าร่วม{name}', cityVassal: '{province}ยอมเป็นประเทศราชของ{a}', flood: 'เข้าสู่ฤดูน้ำหลาก', dry: 'น้ำลดแล้ว เข้าสู่ฤดูเดินทัพ',
+    leaderFell: '{name} แม่ทัพใหญ่แห่ง{a}สิ้นชีพในศึก',
   } as Record<string, string>,
+  leaderSkill: rec<LeaderSkill>({ charger: 'นักบุก', guardian: 'ผู้พิทักษ์', breaker: 'นักทลายกำแพง', ranger: 'เจ้าป่าเขา', admiral: 'จอมเรือ', swift: 'ทัพไว', beloved: 'ขวัญใจทหาร', frugal: 'นักเสบียง' }),
+  feat: {
+    'win-ayu': ['ร่มโพธิ์อโยธยา', 'ครองแผ่นดินด้วยกรุงศรีอยุธยา'], 'win-hon': ['หงส์เหินฟ้า', 'ครองแผ่นดินด้วยหงสาวดี'], 'win-ava': ['เจ้าแห่งอิรวดี', 'ครองแผ่นดินด้วยอังวะ'], 'win-lan': ['ดอยค้ำแผ่นดิน', 'ครองแผ่นดินด้วยล้านนา'],
+    'win-lxg': ['โขงสุดสายตา', 'ครองแผ่นดินด้วยล้านช้าง'], 'win-kam': ['ปราสาทคืนแสง', 'ครองแผ่นดินด้วยกัมพูชา'], 'win-nst': ['ลมใต้พัดเหนือ', 'ครองแผ่นดินด้วยนครศรีธรรมราช'], 'win-pat': ['ราชินีแห่งท่าเรือ', 'ครองแผ่นดินด้วยปัตตานี'],
+    'own-ayu': ['ข้ามเขาตะวันตก', 'ยึดเมืองหลวงของหงสาวดี'], 'own-hon': ['ธงเหนือเจ้าพระยา', 'ยึดเมืองหลวงของกรุงศรีอยุธยา'], 'own-ava': ['ราชันย์ขุนเขา', 'ครองเมืองบนเขา 8 เมืองพร้อมกัน'], 'own-lan': ['นพบุรีพันวัด', 'มีวัดรวมกัน 10 ระดับ'],
+    'own-lxg': ['แสนช้างร่มขาว', 'มีช้างศึกและช้างปืน 10 กองพร้อมกัน'], 'own-kam': ['สายเลือดตนเล', 'ชนะศึกทางน้ำ 3 ครั้งในรอบเดียว'], 'own-nst': ['สุดแหลมใต้', 'ยึดเมืองหลวงของปัตตานี'], 'own-pat': ['คลังล้นท่า', 'มีเงินในคลัง 5,000'],
+    firstWin: ['ชัยแรก', 'ชนะศึกหนึ่งครั้ง'], fiveCities: ['ขยายขอบขัณฑสีมา', 'ครองเมืองที่ยึดมา 5 เมือง'], judge: ['ผู้ตัดสินใจ', 'รับมือเหตุการณ์ 8 ครั้งในรอบเดียว'], hero: ['ปั้นนายกอง', 'มีแม่ทัพถึงขั้น 2'], legend: ['แม่ทัพในตำนาน', 'มีแม่ทัพถึงขั้น 4'],
+    seaLord: ['จ้าวสมุทร', 'ชนะศึกทางน้ำ 5 ครั้งในรอบเดียว'], felled: ['สิ้นราชวงศ์', 'ยึดเมืองสุดท้ายของอาณาจักรอื่น'], empire: ['แผ่นดินกว้างใหญ่', 'ครอง 25 เมืองพร้อมกัน'], scholar: ['หอตำราหลวง', 'เรียนตำราขั้น 4 สำเร็จ'], veteran: ['ร้อยศึก', 'ชนะศึก 30 ครั้งในรอบเดียว'],
+    survivor: ['ไม่สิ้นชื่อ', 'อยู่รอดจนจบรอบ ผ่านวันที่ 30'], swift: ['สายฟ้าแลบ', 'ครองแผ่นดินภายในวันที่ 35'], untouched: ['ไม่เสียสักศอก', 'ครองแผ่นดินโดยไม่เคยเสียเมือง'], allies: ['ร่วมน้ำสาบาน', 'ชนะพร้อมสหพันธมิตร'], winNormal: ['เจนศึก', 'ครองแผ่นดินที่ระดับปานกลางขึ้นไป'], winHard: ['มหาราช', 'ครองแผ่นดินที่ระดับยาก'],
+  } as Record<string, [string, string]>,
   neutral: 'เมืองอิสระ', rebels: 'กบฏ', unknown: 'ไม่ทราบฝ่าย',
 };
 export const fill = (t: string, p: Record<string, string | number>) => t.replace(/\{(\w+)\}/g, (_, k) => String(p[k] ?? ''));

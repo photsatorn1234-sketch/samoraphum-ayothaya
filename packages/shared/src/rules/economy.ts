@@ -2,6 +2,7 @@ import { B, BUILDINGS, RESOURCE_KEYS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { toGameDay } from '../time.ts';
 import type { ArmyId, BuildingKey, GameState, PlayerId, ProvinceState, ResourceKey, Stock } from '../types/index.ts';
+import { leaderLost, leaderUpkeep } from './leaders.ts';
 import type { MapIndex } from './map.ts';
 import { armiesOf, gain, getModifier, isCaptured, level, notify, provincesOf, stockCap, type Sim } from './core.ts';
 import { seasonMod } from './seasons.ts';
@@ -48,7 +49,7 @@ export function computeDailyIncome(s: GameState, m: MapIndex, pid: PlayerId): In
       for (const k of RESOURCE_KEYS) tribute[k] += o[k] * B.diplomacy.tribute;
     }
   }
-  for (const a of armiesOf(s, pid)) for (const g of a.groups) for (const k of Object.keys(UNITS[g.key].upkeep) as ResourceKey[]) upkeep[k] += UNITS[g.key].upkeep[k]! * g.count;
+  for (const a of armiesOf(s, pid)) for (const g of a.groups) for (const k of Object.keys(UNITS[g.key].upkeep) as ResourceKey[]) upkeep[k] += UNITS[g.key].upkeep[k]! * g.count * (k === 'rice' ? leaderUpkeep(a) : 1);
   for (const sp of Object.values(s.spies)) if (sp.owner === pid) upkeep.coin += B.spy.wage;
   for (const r of Object.values(s.relations)) if (r.status === 'vassal' && r.suzerain && (r.a === pid || r.b === pid)) {
     const vassal = r.suzerain === r.a ? r.b : r.a;
@@ -97,7 +98,7 @@ export function applyHourlyEconomy(sim: Sim) {
     }
   }
   for (const t of paidTribute) if (s.players[t.to]) for (const k of RESOURCE_KEYS) gain(s, s.players[t.to], k, t.amount[k]);
-  for (const id of lost) delete s.armies[id];
+  for (const id of lost) { leaderLost(s, s.armies[id]); delete s.armies[id]; }
 }
 export const hurt = (g: { key: keyof typeof UNITS; count: number; hpPool: number }, frac: number) => {
   g.hpPool *= 1 - frac;

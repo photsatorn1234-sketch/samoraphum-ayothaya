@@ -271,3 +271,34 @@ test('คู่มือเปิดได้จากปุ่มด้าน�
   for (let i = 0; i < n; i++) { await heads.nth(i).click(); await expect(p.locator('.topic')).toBeVisible(); const t = await p.locator('.topic').innerText(); expect(t.length).toBeGreaterThan(80); expect(t).not.toMatch(/undefined|NaN/); expect(await p.locator('.panel .body').evaluate((e) => e.scrollWidth - e.clientWidth), t.slice(0, 20)).toBeLessThanOrEqual(0); await noOverflow(p); }
   expect(errs).toEqual([]);
 });
+test('เหตุการณ์จริงหยุดเวลา ย่อดูแผนที่ได้ เลือกแล้วได้ผลและเดินเวลาต่อ', async ({ page: p }) => {
+  const errs = watch(p); await begin(p); await p.getByRole('button', { name: 'ข้ามทั้งหมด' }).click(); await p.getByRole('button', { name: 'เร็ว', exact: true }).click();
+  await p.evaluate(() => (window as unknown as W).game.getState().host.setRate(1));
+  const card = p.getByRole('dialog', { name: 'เหตุการณ์', exact: true }); await expect(card).toBeVisible({ timeout: 30000 });
+  await expect(card.locator('li button')).toHaveCount(3); await expect(card.locator('li').last().getByRole('button')).toBeEnabled(); expect(await st(p, 'g.speed')).toBe(0); await noOverflow(p);
+  const b = (await card.boundingBox())!, h = p.viewportSize()!.height; expect(b.y).toBeGreaterThan(0); expect(b.y + b.height).toBeLessThanOrEqual(h); expect(await card.innerText()).not.toMatch(/undefined|NaN|\{/);
+  await p.waitForTimeout(400); await p.screenshot({ path: test.info().outputPath('event.png') });
+  await card.getByRole('button', { name: 'ย่อเหตุการณ์' }).click(); await expect(card).toHaveCount(0); await p.screenshot({ path: test.info().outputPath('chip.png') }); await p.locator('.event-chip').click(); await expect(card).toBeVisible(); expect(await st(p, 'g.speed')).toBe(0);
+  await card.locator('li').last().getByRole('button').click(); await expect(card).toHaveCount(0); await expect.poll(() => st<number>(p, 'g.speed')).toBeGreaterThan(0);
+  expect(await st(p, 'g.view.players.me.tally.events')).toBe(1); await expect(p.locator('.toasts').getByText(/^ผลที่เกิดขึ้น/)).toBeVisible(); expect(errs).toEqual([]);
+});
+test('แม่ทัพ เหรียญ และรูปสรุปแชร์ได้ตอนจบรอบ', async ({ page: p }) => {
+  const errs = watch(p); await begin(p); await p.getByRole('button', { name: 'ข้ามทั้งหมด' }).click();
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(), a = Object.values<any>(g.view.armies).find((x) => x.owner === 'me' && x.leader); g.pickArmies([a.id]); });
+  await expect(p.getByRole('region', { name: 'แม่ทัพ' })).toContainText('ชนะ 0 ศึก'); await noOverflow(p); await p.screenshot({ path: test.info().outputPath('leader.png') });
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.set({ rankTab: 'feats' }); g.open('rank'); }); await expect(p.getByText('ภารกิจของกรุงศรีอยุธยา')).toBeVisible(); await expect(p.getByText('ได้แล้ว 0 จาก')).toBeVisible();
+  expect(await p.locator('.panel .body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0); await p.waitForTimeout(300); await p.screenshot({ path: test.info().outputPath('feats.png') }); await shut(p);
+  // จบรอบด้วยชัยชนะที่กำหนดเอง
+  await p.evaluate(() => {
+    const g = (window as unknown as W).game.getState(), v = structuredClone(g.view); v.time = 40 * 1440; Object.values<any>(v.provinces).slice(0, 70).forEach((x) => { x.owner = 'me'; }); v.players.me.points = 612;
+    v.players.me.tally = { won: 34, lost: 3, sea: 5, taken: 58, citiesLost: 2, felled: 2, events: 9, best: { name: 'พระสิงหบดี', level: 3, wins: 11 } }; v.result = { winners: ['me'], reason: 'solo', day: 41, ranking: [] }; g.pickArmies([]); g.set({ view: v });
+  });
+  await expect(p.locator('.end h1')).toHaveText('บ้านเมืองเป็นของคุณ'); const img = p.getByAltText('รูปสรุปผลรอบนี้'); await expect(img).toBeVisible({ timeout: 15000 }); await noOverflow(p);
+  expect(await st(p, 'Object.keys(g.medals).length')).toBeGreaterThan(6); await p.waitForTimeout(900); await p.screenshot({ path: test.info().outputPath('end.png') });
+  // เครื่องที่แชร์ไฟล์ได้ต้องได้รูปจริง เครื่องที่แชร์ไม่ได้ต้องได้ไฟล์
+  await p.evaluate(() => { const n = navigator as any, w = window as any; n.canShare = () => true; n.share = async (d: any) => { w.sent = { n: d.files[0].size, type: d.files[0].type, text: d.text }; }; });
+  await p.getByRole('button', { name: 'แชร์ผล' }).click(); const sent = await p.evaluate(() => (window as any).sent); expect(sent.type).toBe('image/png'); expect(sent.n).toBeGreaterThan(50000); expect(sent.text).toContain('กรุงศรีอยุธยาครองแผ่นดิน ใน 41 วัน');
+  await p.evaluate(() => { (navigator as any).canShare = () => false; }); const [file] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'แชร์ผล' }).click()]); await file.saveAs(test.info().outputPath('result.png')); await expect(p.getByText(/บันทึกรูปลงเครื่องแล้ว/)).toBeVisible();
+  await p.getByRole('button', { name: 'กลับหน้าแรก' }).click(); const open = p.getByRole('button', { name: /ภารกิจและเหรียญ \d+\// }); await expect(open).not.toContainText(' 0/'); await open.click();
+  await expect(p.getByRole('dialog', { name: 'ภารกิจและเหรียญ' }).getByText(/^ได้แล้ว ด้วยกรุงศรีอยุธยา/).first()).toBeVisible(); await noOverflow(p); await p.screenshot({ path: test.info().outputPath('book.png') }); expect(errs).toEqual([]);
+});

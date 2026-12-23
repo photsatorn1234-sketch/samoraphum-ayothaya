@@ -45,8 +45,8 @@ export function viewFor(s: GameState, m: MapIndex, pid: PlayerId): PlayerView {
     const seen = a.leg ? full.has(a.leg.to) || full.has(a.leg.from) : full.has(a.at);
     if (!seen) continue;
     const clear = near.has(a.at) || (a.leg && near.has(a.leg.to)) || sharesVision(s, pid, a.owner), n = unitCount(a);
-    const base: Army = { id: a.id, owner: a.owner, at: a.at, ...(a.leg ? { leg: a.leg } : {}), path: [], armyMorale: a.armyMorale, stance: 'defensive', arrivedAt: a.arrivedAt, groups: a.groups };
-    armies[a.id] = clear ? base : { ...base, groups: [], armyMorale: 80, approx: n <= B.fog.approx[0] ? 'small' : n <= B.fog.approx[1] ? 'medium' : 'large' };
+    const base: Army = { id: a.id, owner: a.owner, at: a.at, ...(a.leg ? { leg: a.leg } : {}), path: [], armyMorale: a.armyMorale, stance: 'defensive', arrivedAt: a.arrivedAt, groups: a.groups, ...(a.leader ? { leader: a.leader } : {}) };
+    armies[a.id] = clear ? base : { ...base, leader: undefined, groups: [], armyMorale: 80, approx: n <= B.fog.approx[0] ? 'small' : n <= B.fog.approx[1] ? 'medium' : 'large' };
   }
   const me = s.players[pid], players: PlayerView['players'] = {};
   for (const p of Object.values(s.players)) players[p.id] = p.id === pid ? p : publicPlayer(p);
