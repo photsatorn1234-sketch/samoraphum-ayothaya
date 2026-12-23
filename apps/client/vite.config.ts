@@ -7,7 +7,7 @@ import { defineConfig, type Plugin } from 'vite';
 const offline = (): Plugin => ({
   name: 'offline', apply: 'build',
   generateBundle(_o, bundle) {
-    const files = ['/', ...Object.keys(bundle).filter((f) => f.startsWith('assets/') && !f.endsWith('.woff')).map((f) => `/${f}`), ...readdirSync('public').map((f) => `/${f}`)];
+    const files = ['/', ...Object.keys(bundle).filter((f) => f.startsWith('assets/') && !f.endsWith('.woff') && !/^assets\/(brain|node\.browser)-/.test(f)).map((f) => `/${f}`), ...readdirSync('public').map((f) => `/${f}`)];
     const v = createHash('sha256').update(files.join()).digest('hex').slice(0, 12);
     this.emitFile({ type: 'asset', fileName: 'sw.js', source: `const C='samo-${v}',F=${JSON.stringify(files)};
 addEventListener('install',e=>e.waitUntil(caches.open(C).then(c=>c.addAll(F)).then(()=>skipWaiting())));

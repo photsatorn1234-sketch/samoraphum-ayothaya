@@ -150,6 +150,7 @@ export type EventType =
 export type ScheduledEvent = { id: string; at: GameTime; type: EventType; ref: string; ref2?: string };
 
 export type Difficulty = 'easy' | 'normal' | 'hard';
+export type WarPlan = { stance: 'attack' | 'defend' | 'balanced'; targets: ProvinceId[]; hold: ProvinceId[]; note: string; until: GameTime };
 export type PlayerState = {
   id: PlayerId; name: string; kingdom: KingdomId; control: 'human' | 'ai' | 'ai-defend'; difficulty: Difficulty;
   capital: ProvinceId; stock: Stock; manpower: number; deficitHours: Partial<Record<ResourceKey, number>>;
@@ -157,6 +158,8 @@ export type PlayerState = {
   points: number; eliminatedAt?: GameTime; lastSeen: GameTime; coalition?: string; leftCoalitionAt?: GameTime;
   /** ความจำของ AI: ความน่าเชื่อถือของผู้เล่นคนอื่น 0..100 */
   trust: Record<PlayerId, number>;
+  /** ยุทธศาสตร์ที่ตั้งไว้ให้ AI แบบกฎเดินทัพตาม เห็นเฉพาะเจ้าของ */
+  plan?: WarPlan;
 };
 export type ChatMessage = { id: string; from: PlayerId; to: 'all' | 'coalition' | PlayerId; text: string; at: GameTime };
 export type RoundResult = {

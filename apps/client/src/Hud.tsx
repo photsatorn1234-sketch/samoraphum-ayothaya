@@ -32,13 +32,13 @@ function Speed() {
 }
 const NAV: [Panel, string][] = [['research', 'ตำรา'], ['diplomacy', 'การทูต'], ['trade', 'การค้า'], ['spies', 'จารชน'], ['news', 'ข่าว'], ['rank', 'อันดับ'], ['settings', 'ตั้งค่า']];
 function NavBar() {
-  const panel = useGame((s) => s.panel), open = useGame.getState().open, v = useView(), offers = Object.values(v.proposals).filter((p) => p.to === v.me).length, folded = useGame((s) => s.folded.nav), idle = !v.players[v.me].researching;
-  if (folded) return <nav className="nav"><button aria-expanded={false} aria-label="ขยายเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="menu" /><span>เมนู</span>{offers > 0 ? <i className="badge">{offers}</i> : idle && <i className="badge dotonly" />}</button></nav>;
-  return <nav className="nav">{NAV.map(([k, l]) => <button key={k} aria-pressed={panel === k} onClick={() => open(k)}><Nav k={k} /><span>{l}</span>{k === 'diplomacy' && offers > 0 && <i className="badge">{offers}</i>}{k === 'research' && idle && <i className="badge dotonly" />}</button>)}<button className="foldnav" aria-expanded aria-label="ย่อเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="unfold" /><span>ย่อ</span></button></nav>;
+  const panel = useGame((s) => s.panel), open = useGame.getState().open, v = useView(), offers = Object.values(v.proposals).filter((p) => p.to === v.me).length, letters = useGame((s) => s.letters), folded = useGame((s) => s.folded.nav), idle = !v.players[v.me].researching;
+  if (folded) return <nav className="nav"><button aria-expanded={false} aria-label="ขยายเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="menu" /><span>เมนู</span>{offers + letters > 0 ? <i className="badge">{offers + letters}</i> : idle && <i className="badge dotonly" />}</button></nav>;
+  return <nav className="nav">{NAV.map(([k, l]) => <button key={k} aria-pressed={panel === k} onClick={() => { if (k === 'news' && letters > 0) useGame.getState().set({ newsTab: 'chat' }); open(k); }}><Nav k={k} /><span>{l}</span>{k === 'diplomacy' && offers > 0 && <i className="badge">{offers}</i>}{k === 'news' && letters > 0 && <i className="badge">{letters}</i>}{k === 'research' && idle && <i className="badge dotonly" />}</button>)}<button className="foldnav" aria-expanded aria-label="ย่อเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="unfold" /><span>ย่อ</span></button></nav>;
 }
 function Toasts() {
   const toasts = useGame((s) => s.toasts), { look, drop } = useGame.getState();
-  return <div className="toasts" aria-live="polite">{toasts.map((t) => <button key={t.id} className={t.tone} onClick={() => { if (t.provinceId) look(t.provinceId); drop(t.id); }}>{t.text}</button>)}</div>;
+  return <div className="toasts" aria-live="polite">{toasts.map((t) => <button key={t.id} className={t.tone} onClick={() => { if (t.provinceId) look(t.provinceId); if (t.chat) { const g = useGame.getState(); g.set({ newsTab: 'chat', panel: undefined }); g.open('news'); } drop(t.id); }}>{t.text}</button>)}</div>;
 }
 /** ที่ปรึกษา: ก้าวแรกของผู้เล่นใหม่ หายไปเมื่อทำครบ */
 function Advisor() {

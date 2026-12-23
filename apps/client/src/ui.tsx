@@ -39,7 +39,7 @@ export function Progress({ from, to, now, label }: { from: number; to: number; n
 }
 export function Num({ value, onChange, min = 0, max = 99999, step = 1, label }: { value: number; onChange: (n: number) => void; min?: number; max?: number; step?: number; label: string }) {
   const set = (n: number) => onChange(Math.min(max, Math.max(min, Number.isFinite(n) ? n : min)));
-  return <span className="num"><button onClick={() => set(value - step)} aria-label={`ลด ${label}`} disabled={value <= min}>−</button><input type="number" inputMode="decimal" value={value} aria-label={label} onChange={(e) => set(Number(e.target.value))} /><button onClick={() => set(value + step)} aria-label={`เพิ่ม ${label}`} disabled={value >= max}>+</button></span>;
+  return <span className="num"><button type="button" onClick={() => set(value - step)} aria-label={`ลด ${label}`} disabled={value <= min}>−</button><input type="number" inputMode="decimal" value={value} aria-label={label} onChange={(e) => set(Number(e.target.value))} /><button type="button" onClick={() => set(value + step)} aria-label={`เพิ่ม ${label}`} disabled={value >= max}>+</button></span>;
 }
 /** ปุ่มที่กดไม่ได้ต้องบอกเหตุผลเสมอ */
 export const Act = ({ why, onClick, children, kind }: { why?: string; onClick: () => void; children: ReactNode; kind?: 'main' | 'danger' }) => (

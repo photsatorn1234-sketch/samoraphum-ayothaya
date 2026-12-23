@@ -1,6 +1,6 @@
 /** AI เห็นแค่ PlayerView ของตัวเอง และคืนเป็นคำสั่งแบบเดียวกับผู้เล่น จึงโกงไม่ได้ */
 import { B, BUILDINGS } from '../balance.ts';
-import { toGameDay } from '../time.ts';
+import { DAY, toGameDay } from '../time.ts';
 import type { Rng } from '../rng.ts';
 import { createRng } from '../rng.ts';
 import { NEUTRAL, REBELS, type Army, type BuildingKey, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey } from '../types/index.ts';
@@ -25,6 +25,7 @@ const FAIR: Partial<Record<ResourceKey, number>> = { rice: 1.2, timber: 1.6, iro
 export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false): Command[] {
   const pid = v.me, me = v.players[pid], out: Command[] = [], own = provincesOf(v, pid);
   if (!own.length || v.result) return out;
+  const plan = me.plan && me.plan.until > v.time ? me.plan : undefined;
   const inc = computeDailyIncome(v, m, pid), day = toGameDay(v.time), wars = warsOf(v, pid), risk = Math.max(1.1, B.ai.risk[me.difficulty] - day * 0.006), cap = stockCap(v, pid);
   const stock = { ...me.stock }, reserve = Math.max(40, inc.upkeep.coin * B.ai.reserveDays * 0.5);
   const spend = (c: Partial<Record<ResourceKey, number>>, k = 1) => { for (const r of Object.keys(c) as ResourceKey[]) stock[r] -= c[r]! * k; };
@@ -39,6 +40,8 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   // ---- การทูต: ตอบข้อเสนอ ----
   for (const p of Object.values(v.proposals)) {
     if (p.to !== pid) continue;
+    // มีที่ปรึกษาคิดอยู่ ให้เวลาตอบเองครึ่งวันก่อน
+    if (plan && p.expiresAt - v.time > (B.diplomacy.proposalDays * DAY) / 2) continue;
     const t = me.trust[p.from] ?? 60, them = v.players[p.from], bigger = them.points / Math.max(1, me.points);
     const yes = p.kind === 'peace' || p.kind === 'truce' ? bigger > 0.8 || wars.length > 1 || v.time - getRelation(v, pid, p.from).since > 4 * 1440
       : p.kind === 'passage' ? t >= 60 && bigger < 1.6 : p.kind === 'sharedIntel' ? t >= 65 && bigger < 1.6
@@ -184,26 +187,35 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
     if (helper && findPath(v, m, helper.id, p.id).ok) { out.push({ type: 'moveArmy', armyId: helper.id, target: p.id }); busy.add(helper.id); }
   }
   if (defendOnly) return out;
+  for (const id of plan?.hold ?? []) {
+    if (v.provinces[id].owner !== pid) continue;
+    const there = idle.find((a) => a.at === id && !garrisonSize(a));
+    if (there) { busy.add(there.id); continue; }
+    if (armies.some((a) => (a.path.at(-1) ?? a.leg?.to) === id && !garrisonSize(a))) continue;
+    const guard = idle.filter((a) => !busy.has(a.id) && !garrisonSize(a) && findPath(v, m, a.id, id).ok).sort((a, b) => m.hops(id)[a.at] - m.hops(id)[b.at])[0];
+    if (guard) { out.push({ type: 'moveArmy', armyId: guard.id, target: id }); busy.add(guard.id); }
+  }
+  if (plan?.stance === 'defend') return out;
 
   // รุก
   const targeted = new Set(armies.map((a) => a.path.at(-1) ?? a.leg?.to).filter(Boolean));
-  const margin = 1 - 1 / risk;
+  const margin = 1 - 1 / risk, aims = new Set(plan?.targets);
   let blocked = 0;
   for (const a of idle) {
     if (busy.has(a.id) || garrisonSize(a) || a.armyMorale < 45) continue;
     const near = m.hops(a.at), options: { id: string; score: number; left: number }[] = [];
     for (const p of Object.values(v.provinces)) {
       const d = near[p.id], def = m.byId[p.id];
-      if (d > 5 || p.owner === pid || def.terrain === 'sea' || targeted.has(p.id) || !canAttackProvince(v, pid, p)) continue;
+      if (d > (aims.has(p.id) ? 10 : 5) || p.owner === pid || def.terrain === 'sea' || targeted.has(p.id) || !canAttackProvince(v, pid, p)) continue;
       if (isFlooded(def, v.time + 720) && p.owner) continue;
       const pts = def.points + (def.coreOf === me.kingdom ? 3 : 0) + (p.owner ? 1 : 0) + own.filter((o) => m.adj[p.id].some((n) => n.to === o.id)).length * 0.3;
-      options.push({ id: p.id, score: pts / (d + 0.7), left: 0 });
+      options.push({ id: p.id, score: (pts / (d + 0.7)) * (aims.has(p.id) ? (plan!.stance === 'attack' ? 12 : 4) : 1), left: 0 });
     }
     options.sort((x, y) => y.score - x.score);
     let go: string | undefined, best = 0;
     for (const o of options.slice(0, 8)) {
       const e = evalAttack(a, o.id);
-      if (!e.win || e.left < margin) continue;
+      if (!e.win || e.left < (plan?.stance === 'attack' && aims.has(o.id) ? Math.min(margin, 0.12) : margin)) continue;
       const path = findPath(v, m, a.id, o.id);
       if (!path.ok) continue;
       const score = (o.score * e.left * 1000) / (600 + path.value.minutes);
@@ -223,11 +235,13 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
     }
   }
 
+  // มีแผนอยู่ เรื่องสงครามและสงบศึกให้ผู้วางแผนตัดสิน
+  if (plan) return out;
   // ---- เลือกศึก ----
   const others = alive(v).filter((p) => p.id !== pid);
   const leader = others.reduce((x, y) => (y.points > x.points ? y : x), others[0]);
   if (!others.length) return out;
-  const grace = me.difficulty === 'easy' ? 12 : me.difficulty === 'normal' ? 8 : 6;
+  const grace = B.ai.grace[me.difficulty];
   const maxWars = me.points > leader.points && day > 25 ? 2 : 1;
   if (wars.length < maxWars && day >= grace && blocked && rng() < 0.16) {
     const cand = others.filter((o) => ['peace', 'embargo', 'passage'].includes(status(v, pid, o.id)) && !sameCoalition(v, pid, o.id) && own.some((p) => m.adj[p.id].some((n) => v.provinces[n.to].owner === o.id)))

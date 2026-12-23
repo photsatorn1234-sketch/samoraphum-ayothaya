@@ -12,6 +12,7 @@
     "e2e": "playwright test --trace off"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@fontsource/charm": "^5.1.0",
     "@fontsource/sarabun": "^5.1.0",
     "phaser": "^3.88.2",

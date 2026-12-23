@@ -125,3 +125,7 @@ button { transition: scale 0.1s, border-color 0.15s, background-color 0.15s; } b
 .badge { animation: nudge 2.4s ease-in-out infinite; } @keyframes nudge { 0%, 70%, 100% { scale: 1; } 80% { scale: 1.3; } }
 .mini path { transition: opacity 0.25s; } .mini .core { animation: appear 0.5s ease-out backwards; }
 @media (max-width: 760px) { .panel { animation-name: rise; } }
+
+/* จดหมายทูตและสมองของ AI */
+.chat li { display: block; } .chat q { display: block; quotes: none; line-height: 1.55; margin: 2px 0 6px; } .chat .mine q { color: var(--mute); }
+.brain form { display: grid; gap: 10px; } .brain .field { display: grid; gap: 4px; } .brain .field input { width: 100%; min-width: 0; } .brain fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; } .brain fieldset label { display: flex; gap: 8px; align-items: center; min-height: 32px; } .brain input[type='radio'] { width: 20px; min-height: 20px; accent-color: var(--gold); flex: none; } .brain .acts { flex-wrap: wrap; }

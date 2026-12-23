@@ -130,7 +130,7 @@ export const B = {
     burn: 0.2, burnMorale: 10, granaryGuard: 0.2, incite: 15, demoralize: 20 },
   victory: { solo: 0.5, coalition: 0.65, lastDay: 60, absentDays: 3 },
   fog: { cavalrySight: 2, armySight: 1, approx: [6, 15] },
-  ai: { thinkHours: { easy: 6, normal: 3, hard: 2 } as Record<Difficulty, number>, risk: { easy: 1.7, normal: 1.35, hard: 1.2 } as Record<Difficulty, number>, reserveDays: 3 },
+  ai: { thinkHours: { easy: 6, normal: 3, hard: 2 } as Record<Difficulty, number>, risk: { easy: 1.7, normal: 1.35, hard: 1.2 } as Record<Difficulty, number>, reserveDays: 3, grace: { easy: 12, normal: 8, hard: 6 } as Record<Difficulty, number>, planDays: 6 },
 };
 
 export const MISSIONS: Record<MissionKind, { base: number }> = {

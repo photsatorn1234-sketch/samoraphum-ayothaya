@@ -39,7 +39,7 @@ test('ทุกแผงเปิดได้ ไม่ล้นจอ และ
   for (const n of ['ตำรา', 'การทูต', 'การค้า', 'จารชน', 'ข่าว', 'อันดับ', 'ตั้งค่า']) {
     await p.getByRole('navigation').getByRole('button', { name: n }).click(); await expect(p.locator('.panel h2')).toBeVisible(); await noOverflow(p);
     expect(await p.locator('.panel .body').evaluate((e) => e.scrollWidth - e.clientWidth), n).toBeLessThanOrEqual(0);
-    await p.getByRole('button', { name: 'ปิด' }).click();
+    await p.getByRole('button', { name: 'ปิด', exact: true }).click();
   }
   await p.waitForTimeout(1200);
   const box = (await p.locator('canvas').boundingBox())!;
@@ -61,7 +61,7 @@ test('ย่อทุกส่วนได้ แผงที่ย่อจำ�
   const { width: w, height: h } = p.viewportSize()!; expect(await canSee(w / 2, h / 2)).toBe('CANVAS'); expect(await canSee(w / 2, h * 0.7)).toBe('CANVAS');
   // กดเมนูแล้วแผงต้องขยายให้เอง
   await p.getByRole('button', { name: 'ขยายเมนู' }).click(); await p.getByRole('navigation').getByRole('button', { name: 'การค้า' }).click(); await expect(p.locator('.panel .body')).toBeVisible();
-  await p.getByRole('button', { name: 'ปิด' }).click(); await p.getByRole('button', { name: 'ย่อเมนู' }).click();
+  await p.getByRole('button', { name: 'ปิด', exact: true }).click(); await p.getByRole('button', { name: 'ย่อเมนู' }).click();
   await p.reload(); await begin(p); await expect(p.locator('.res')).toBeHidden(); await expect(p.locator('.nav button')).toHaveCount(1);
   await p.getByRole('button', { name: 'แสดงทุกแถบ' }).click(); await expect(p.locator('.res')).toBeVisible();
   expect(errs).toEqual([]);
@@ -88,6 +88,51 @@ test('ทัพทิ้งรอยเท้าไว้ข้างหลั�
   expect(on.equals(off)).toBe(false);
   await p.evaluate(() => (window as unknown as W).game.getState().setTrails(true)); expect((await shot()).equals(on)).toBe(true);
   expect(errs).toEqual([]);
+});
+type Ask = { headers: Record<string, string>; body: any };
+/** API จำลอง: ตอบตามฟังก์ชันที่ให้มา ไม่มีคำขอใดออกไปถึงผู้ให้บริการจริง */
+const mockKing = async (p: Page, answer: (a: Ask, n: number) => { status?: number; json: unknown }) => {
+  const asks: Ask[] = [], cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
+  await p.context().route('https://api.anthropic.com/**', async (r) => {
+    if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
+    const a = { headers: await r.request().allHeaders(), body: r.request().postDataJSON() }; asks.push(a);
+    const x = answer(a, asks.length); await r.fulfill({ status: x.status ?? 200, headers: cors, json: x.json });
+  });
+  return asks;
+};
+const says = (d: object, stop = 'end_turn') => ({ json: { id: 'msg_1', type: 'message', role: 'assistant', model: 'test', stop_reason: stop, stop_sequence: null, usage: { input_tokens: 5000, output_tokens: 500 }, content: [{ type: 'text', text: JSON.stringify({ stance: 'balanced', targets: [], hold: [], diplomacy: [], answers: [], letters: [], plan: '', ...d }) }] } });
+const addKey = async (p: Page) => { await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await p.getByLabel('คีย์ API').fill('sk-test-only'); await p.getByRole('radio', { name: /Sonnet/ }).check(); await p.getByRole('button', { name: 'เปิดใช้', exact: true }).click(); };
+const write = async (p: Page, to: string, text: string) => { if (!(await p.getByRole('tab', { name: 'จดหมายทูต' }).isVisible())) await p.getByRole('navigation').getByRole('button', { name: 'ข่าว' }).click(); await p.getByRole('tab', { name: 'จดหมายทูต' }).click(); await p.getByLabel('ผู้รับ').selectOption({ label: to }); await p.getByLabel('ข้อความ').fill(text); await p.getByRole('button', { name: 'ส่ง', exact: true }).click(); };
+
+test('กษัตริย์ AI ตอบจดหมาย เสนอสงบศึก วางแผนเอง และคีย์อยู่ในเครื่องเท่านั้น', async ({ page: p }) => {
+  const errs = watch(p), asks = await mockKing(p, (a) => says(/เพิ่งมีสาส์นจาก/.test(a.body.messages[0].content) ? { stance: 'defend', letters: [{ to: 'me', text: 'ข้าได้อ่านสาส์นของท่านแล้ว' }], diplomacy: [{ to: 'me', act: 'offerPassage', coin: 0 }], plan: 'รอดูท่าที' } : {}));
+  await begin(p); await addKey(p); await expect(p.getByText(/เปิดใช้ Sonnet/)).toBeVisible(); await noOverflow(p);
+  expect(await p.locator('.panel .body').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+  await p.screenshot({ path: test.info().outputPath('settings.png') });
+  await write(p, 'หงสาวดี', 'มาเป็นมิตรกันเถิด');
+  await expect(p.getByText('ข้าได้อ่านสาส์นของท่านแล้ว')).toBeVisible({ timeout: 15000 }); await noOverflow(p);
+  await p.screenshot({ path: test.info().outputPath('chat.png') });
+  await expect.poll(() => st<string[]>(p, 'Object.values(g.view.proposals).map(x => x.from + x.kind)')).toEqual(['ai-honpassage']);
+  const a = asks[0]; expect(a.headers.authorization).toBe('Bearer sk-test-only'); expect(a.body.system[1].text).toContain('หงสาวดี'); expect(a.body.messages[0].content).toContain('มาเป็นมิตรกันเถิด'); expect(a.body.fallbacks).toBe('default');
+  expect(await st<number>(p, 'g.brain.spent')).toBeCloseTo(0.015, 4);
+  // เวลาเดินแล้วประชุมเองโดยไม่ต้องมีใครทัก
+  const n = asks.length; await p.getByRole('button', { name: 'ปิด', exact: true }).click(); await p.evaluate(() => (window as unknown as W).game.getState().setSpeed(1));
+  await expect.poll(() => asks.length, { timeout: 15000 }).toBeGreaterThan(n); expect(asks.at(-1)!.body.messages[0].content).toContain('ประชุมขุนนาง');
+  // คีย์ไม่ติดไปกับไฟล์บันทึกเกม และลบได้
+  await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await p.getByRole('button', { name: 'ลบคีย์' }).click();
+  expect(await p.evaluate(() => JSON.stringify(localStorage))).not.toContain('sk-test-only'); expect(await st(p, 'JSON.stringify(g.view)')).not.toContain('sk-test-only');
+  expect(errs).toEqual([]);
+});
+test('คีย์ผิด คำตอบพัง และใช้ครบงบ: บอกผู้เล่นและเกมเล่นต่อได้', async ({ page: p }) => {
+  let mode = 'cut'; const asks = await mockKing(p, () => (mode === 'bad' ? { status: 401, json: { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } } } : mode === 'cut' ? ((mode = 'ok'), says({}, 'max_tokens')) : says({ letters: [{ to: 'me', text: 'ตอบได้ในครั้งที่สอง' }] })));
+  await begin(p); await addKey(p); await write(p, 'ล้านนา', 'สวัสดี');
+  await expect(p.getByText('ตอบได้ในครั้งที่สอง')).toBeVisible({ timeout: 20000 }); expect(asks).toHaveLength(2);
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.setBrain({ ...g.brain, cap: 0.5, spent: 0.49 }); });
+  await write(p, 'ล้านนา', 'อีกครั้ง'); await expect(p.getByText(/ใช้ครบงบ/)).toBeVisible({ timeout: 15000 });
+  const n = asks.length; await write(p, 'ล้านนา', 'ยังอยู่ไหม'); await p.waitForTimeout(1500); expect(asks).toHaveLength(n);
+  mode = 'bad'; await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.setBrain({ ...g.brain, spent: 0 }); });
+  await write(p, 'ล้านนา', 'ฮัลโหล'); await expect(p.getByText(/คีย์ใช้ไม่ได้/)).toBeVisible({ timeout: 15000 });
+  await p.evaluate(() => (window as unknown as W).game.getState().setSpeed(3)); const t = await st<number>(p, 'g.view.time'); await expect.poll(() => st<number>(p, 'g.view.time'), { timeout: 20000 }).toBeGreaterThan(t + 120);
 });
 test('เล่นกับเพื่อน: สองคนอยู่ห้องเดียวกันและคุยกันได้', async ({ browser, isMobile }) => {
   test.skip(isMobile, 'ใช้เซิร์ฟเวอร์เดียวกัน ตรวจบนจอใหญ่พอ');

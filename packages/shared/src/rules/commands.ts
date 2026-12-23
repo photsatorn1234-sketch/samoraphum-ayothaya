@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { B } from '../balance.ts';
 import { th } from '../i18n/th.ts';
+import { DAY } from '../time.ts';
 import type { PlayerId, UnitKey } from '../types/index.ts';
 import { disbandArmy, mergeArmies, orderRecruit, setStance, splitArmy } from './armies.ts';
 import { cancelBuild, moveCapital, orderBuild, toggleBuilding } from './buildings.ts';
@@ -30,7 +32,8 @@ export const commandSchema = z.discriminatedUnion('type', [
   c('sendVoyage', { armyId: id, portId: z.enum(['china', 'japan', 'malacca', 'india']), cargo: cost, buy: cost }),
   c('portTrade', { provinceId: id, resource, qty: n.int().min(-1000).max(1000) }),
   c('hireSpy', {}), c('moveSpy', { spyId: id, to: id }), c('startMission', { spyId: id, kind: z.enum(['scout', 'counterIntel', 'burnGranary', 'incite', 'sabotage', 'demoralize']) }),
-  c('chat', { to: id, text: z.string().trim().min(1).max(300) }), c('readNotifications', { ids: z.array(id).max(100) }),
+  c('chat', { to: id, text: z.string().trim().min(1).max(300) }), c('setPlan', { stance: z.enum(['attack', 'defend', 'balanced']), targets: z.array(id).max(4), hold: z.array(id).max(3), note: z.string().max(400) }),
+  c('readNotifications', { ids: z.array(id).max(100) }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
@@ -47,6 +50,11 @@ export function execute(sim: Sim, pid: PlayerId, x: Command): Result<unknown> {
   }
   if (s.result) return fail(th.err.ended);
   if (p.eliminatedAt !== undefined) return fail(th.err.out);
+  if (x.type === 'setPlan') {
+    if ([...x.targets, ...x.hold].some((k) => !s.provinces[k])) return fail(th.err.invalid);
+    p.plan = { stance: x.stance, targets: x.targets, hold: x.hold, note: x.note, until: s.time + B.ai.planDays * DAY };
+    return ok;
+  }
   switch (x.type) {
     case 'moveArmy': return orderMove(sim, pid, x.armyId, x.target);
     case 'cancelMove': return cancelMove(sim, pid, x.armyId);

@@ -1,10 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   B, KINGDOMS, MISSIONS, PORTS, RESEARCH, RESOURCE_KEYS, averagePrice, canResearch, cargoCap, fill, getRelation, hasFeature, hasPort, mapPoints, missionChance, nameOf, provincesOf, quoteAtPort, quoteForeign, ranking,
   researchCost, researchHours, spyCost, spyTravelMinutes, th, toGameDay, warsOf, sameCoalition, sideNames, type BattleSide, type Cost, type MissionKind, type PlayerId, type PortId, type ProposalKind, type ResearchBranch, type ResearchKey, type ResourceKey, type UnitKey,
 } from 'shared';
 import { Res } from '../icons.tsx';
-import { map, notifyText, useGame } from '../store.ts';
+import { BRAIN_MODELS, BRAIN_PROBLEM, type BrainModel } from '../net/brain-config.ts';
+import { map, notifyText, useGame, type NewsTab } from '../store.ts';
 import { Act, Num, Panel, Price, Progress, Tabs, dur, num, useNow, useView, why } from '../ui.tsx';
 
 const close = () => useGame.getState().open(undefined);
@@ -101,7 +102,7 @@ export function SpiesPanel() {
 }
 
 export function NewsPanel() {
-  const v = useView(), [tab, setTab] = useState<'news' | 'alerts' | 'battles' | 'chat'>('news'), look = useGame.getState().look, mine = [...v.notifications].reverse();
+  const v = useView(), tab = useGame((s) => s.newsTab), setTab = (newsTab: NewsTab) => useGame.getState().set({ newsTab }), look = useGame.getState().look, mine = [...v.notifications].reverse();
   return <Panel wide title="ใบบอกข่าว" onClose={close}><Tabs value={tab} onChange={setTab} items={[['news', 'ข่าวรายวัน'], ['alerts', 'แจ้งเตือน'], ['battles', 'รายงานการรบ'], ['chat', 'จดหมายทูต']]} />
     {tab === 'news' && ([...v.news].reverse().map((n) => <article key={n.day} className="issue"><h3>วันที่ {n.day} {th.months[(n.day - 1) % 12]}</h3>{n.items.length ? <ul>{n.items.map((i, k) => <li key={k}>{fill(th.news[i.kind] ?? '', i.params)}</li>)}</ul> : <p className="muted">บ้านเมืองสงบ</p>}</article>))}
     {tab === 'news' && !v.news.length && <p className="tip">ใบบอกข่าวฉบับแรกออกเมื่อขึ้นวันใหม่</p>}
@@ -115,8 +116,15 @@ function Side({ s, role, won }: { s: BattleSide; role: string; won: boolean }) {
   return <div><b>{role} {sideNames(v, s)}</b> {won && <span className="tag ok">ชนะ</span>}<ul className="plain">{(Object.keys(s.start) as UnitKey[]).map((k) => <li key={k}><span>{th.unit[k]} {s.start[k]}</span><small className="neg">เสีย {s.losses[k] ?? 0}</small></li>)}</ul></div>;
 }
 function Chat() {
-  const v = useView(), send = useGame.getState().send, [to, setTo] = useState('all'), [text, setText] = useState(''), me = v.players[v.me];
-  return <><ul className="plain chat">{v.chat.map((c) => <li key={c.id}><span><b>{nameOf(v, c.from)}</b>{c.to !== 'all' && <small> {c.to === 'coalition' ? 'ถึงสหพันธ์' : `ถึง${nameOf(v, c.to)}`}</small>} {c.text}</span></li>)}</ul>{!v.chat.length && <p className="tip">ยังไม่มีจดหมาย{useGame.getState().host?.kind === 'solo' && ' อาณาจักร AI ไม่ตอบจดหมาย แต่ตอบข้อเสนอในหน้าการทูต'}</p>}
+  const v = useView(), { send, set } = useGame.getState(), solo = useGame((s) => s.host?.kind === 'solo'), brain = useGame((s) => s.brain), status = useGame((s) => s.brainStatus), letters = useGame((s) => s.letters);
+  const [to, setTo] = useState(useGame.getState().letterFrom ?? 'all'), [text, setText] = useState(''), me = v.players[v.me], list = useRef<HTMLUListElement>(null), writing = status?.writing ?? [];
+  useEffect(() => { if (letters) set({ letters: 0 }); }, [letters, set]);
+  useEffect(() => { list.current?.scrollTo(0, list.current.scrollHeight); }, [v.chat.length, writing.length]);
+  return <><ul className="plain chat" ref={list}>{v.chat.map((c) => <li key={c.id} className={c.from === v.me ? 'mine' : ''}><span><Dot id={c.from} /><b>{nameOf(v, c.from)}</b><small> {c.to === 'all' ? 'ถึงทุกเมือง' : c.to === 'coalition' ? 'ถึงสหพันธ์' : `ถึง${nameOf(v, c.to)}`} วันที่ {toGameDay(c.at)}</small><q>{c.text}</q></span></li>)}</ul>
+    {!v.chat.length && <p className="tip">ยังไม่มีจดหมาย</p>}
+    {writing.length > 0 && <p className="tip" role="status">{writing.map((id) => nameOf(v, id)).join(' และ ')}กำลังร่างสาส์นตอบ…</p>}
+    {solo && !brain && <p className="tip">กษัตริย์ AI จะตอบจดหมายเมื่อใส่คีย์ในหน้าตั้งค่า <button onClick={() => useGame.getState().open('settings')}>ไปตั้งค่า</button></p>}
+    {solo && brain && status?.problem && <p className="warn">{BRAIN_PROBLEM[status.problem]}</p>}
     <form className="line" onSubmit={async (e) => { e.preventDefault(); if (text.trim() && (await send({ type: 'chat', to, text }))) setText(''); }}><select value={to} onChange={(e) => setTo(e.target.value)} aria-label="ผู้รับ"><option value="all">ทุกคน</option>{me.coalition && <option value="coalition">สหพันธ์</option>}{Object.keys(v.players).filter((p) => p !== v.me).map((p) => <option key={p} value={p}>{nameOf(v, p)}</option>)}</select><input value={text} maxLength={300} onChange={(e) => setText(e.target.value)} aria-label="ข้อความ" /><button>ส่ง</button></form></>;
 }
 
@@ -133,6 +141,24 @@ export function SettingsPanel() {
   return <Panel title="ตั้งค่า" onClose={close}><label className="line"><span>เสียงฆ้องเมื่อมีเรื่องด่วน</span><input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /></label>
     <label className="line"><span>ภาพเคลื่อนไหว <small>ปิดเพื่อประหยัดแบต</small></span><input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /></label>
     <label className="line"><span>รอยเท้าทัพ <small>สีตามอาณาจักร</small></span><input type="checkbox" checked={trails} onChange={(e) => setTrails(e.target.checked)} /></label>
+    {host?.kind === 'solo' && <BrainSettings />}
     <h3>ควบคุมแผนที่</h3><ul className="plain"><li>แตะธงทัพแล้วแตะเมืองปลายทางเพื่อสั่งเดิน</li><li>เมาส์: คลิกขวาที่เมืองเพื่อสั่งเดินทันที</li><li>กด Shift แล้วลากเพื่อเลือกหลายทัพ</li><li>ล้อเมาส์หรือสองนิ้วเพื่อซูม</li></ul>
     <p className="muted">{th.disclaimer}</p><button onClick={leave}>{host?.kind === 'solo' ? 'บันทึกแล้วกลับหน้าแรก' : 'กลับหน้าแรก'}</button></Panel>;
+}
+
+/** ใส่คีย์ให้กษัตริย์ AI คิดและพูดเอง คีย์อยู่ในเบราว์เซอร์นี้เท่านั้น */
+function BrainSettings() {
+  const brain = useGame((s) => s.brain), status = useGame((s) => s.brainStatus), setBrain = useGame.getState().setBrain, [key, setKey] = useState(''), [model, setModel] = useState<BrainModel | ''>(brain?.model ?? ''), [cap, setCap] = useState(brain?.cap ?? 1);
+  const save = () => { if (model && (key.trim() || brain)) { setBrain({ key: key.trim() || brain!.key, model, cap, spent: brain?.spent ?? 0 }); setKey(''); } };
+  return <section className="brain"><h3>สมองของกษัตริย์ AI</h3>
+    <p className="muted">ใส่คีย์ Claude API ของคุณ แล้วกษัตริย์ทุกเมืองจะวางแผนรุกรับ ทำสัญญา และตอบจดหมายตามนิสัยของตน ถ้าไม่ใส่ AI แบบเดิมเล่นตามปกติ</p>
+    {brain && <p role="status">{status?.problem ? <span className="neg">{BRAIN_PROBLEM[status.problem]}</span> : <span className="pos">เปิดใช้ {BRAIN_MODELS[brain.model].name}</span>} ใช้ไปประมาณ ${brain.spent.toFixed(3)} จากงบ ${brain.cap}</p>}
+    <form onSubmit={(e) => { e.preventDefault(); save(); }}>
+      <label className="field"><span>คีย์ API</span><input type="password" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} placeholder={brain ? 'บันทึกไว้แล้ว ใส่ใหม่เพื่อเปลี่ยน' : 'sk-ant-…'} /></label>
+      <fieldset><legend>โมเดล</legend>{(Object.keys(BRAIN_MODELS) as BrainModel[]).map((k) => <label key={k}><input type="radio" name="brain-model" checked={model === k} onChange={() => setModel(k)} /><span>{BRAIN_MODELS[k].name} <small>{BRAIN_MODELS[k].hint}</small></span></label>)}</fieldset>
+      <div className="line"><span>หยุดเมื่อใช้ครบ (ดอลลาร์)</span><Num label="งบ" value={cap} min={0.5} max={50} step={0.5} onChange={setCap} /></div>
+      <div className="acts"><button className="main" disabled={!model || !(key.trim() || brain)}>{brain ? 'บันทึก' : 'เปิดใช้'}</button>{brain && <><button type="button" onClick={() => setBrain({ ...brain, spent: 0 })}>เริ่มนับงบใหม่</button><button type="button" className="danger" onClick={() => { setBrain(undefined); setModel(''); }}>ลบคีย์</button></>}</div>
+    </form>
+    <p className="muted">ค่าใช้จ่ายคิดกับบัญชีของคุณ คีย์และข้อมูลในเกมส่งตรงไปที่ Anthropic ไม่ผ่านเว็บนี้ คีย์เก็บในเบราว์เซอร์นี้ อย่าใส่บนเครื่องที่ใช้ร่วมกับคนอื่น</p>
+  </section>;
 }

@@ -7,9 +7,10 @@ export function soloHost(start: Extract<ToWorker, { t: 'new' | 'load' }>, ev: Ho
   w.onmessage = ({ data }) => {
     if (data.t === 'view') ev.onView(data.view, data.clock);
     if (data.t === 'clock') ev.onClock(data.clock);
+    if (data.t === 'brain') ev.onBrain?.(data.status);
     if (data.t === 'missing') ev.onStatus('ไม่พบเกมที่บันทึกไว้');
     if (data.t === 'ack') { waiting.get(data.id)?.({ ok: data.ok, error: data.error }); waiting.delete(data.id); }
   };
   w.postMessage(start);
-  return { kind: 'solo', send: (cmd) => ask((id) => ({ t: 'cmd', id, cmd })), setRate: (rate) => w.postMessage({ t: 'rate', rate }), save: () => ask((id) => ({ t: 'save', id })), close: () => { void ask((id) => ({ t: 'save', id })).then(() => w.terminate()); } };
+  return { kind: 'solo', send: (cmd) => ask((id) => ({ t: 'cmd', id, cmd })), setRate: (rate) => w.postMessage({ t: 'rate', rate }), setBrain: (cfg) => w.postMessage({ t: 'brain', cfg }), save: () => ask((id) => ({ t: 'save', id })), close: () => { void ask((id) => ({ t: 'save', id })).then(() => w.terminate()); } };
 }

@@ -1,8 +1,9 @@
-import { fill, loadMap, th, type Command, type Difficulty, type GameNotification, type KingdomId, type PlayerView } from 'shared';
+import { fill, loadMap, nameOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type PlayerView } from 'shared';
 import mapJson from 'shared/maps/ayothaya-full.json';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
 import { SPEEDS } from './net/connection.ts';
+import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
 import { chime } from './sound.ts';
@@ -21,10 +22,12 @@ const readMotion = () => { let k: string | null = null; try { k = localStorage.g
 const TRAIL_KEY = 'samo-trails';
 const readTrails = () => { try { return localStorage.getItem(TRAIL_KEY) !== '0'; } catch { return true; } };
 const showMotion = (on: boolean) => { document.documentElement.classList.toggle('still', !on); return on; };
-export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string };
+export type NewsTab = 'news' | 'alerts' | 'battles' | 'chat';
+export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string; chat?: true };
 type S = {
   host?: Host; view?: PlayerView; clock?: Clock; status?: string; speed: number; pending: number;
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
+  brain?: BrainConfig; brainStatus?: BrainStatus; setBrain: (c?: BrainConfig) => void; letters: number; letterFrom?: string; newsTab: NewsTab;
   trails: boolean; setTrails: (on: boolean) => void; motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
   focus?: { id: string; n: number }; sound: boolean; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
@@ -42,6 +45,12 @@ export const useGame = create<S>((set, get) => {
       const s = get(), fresh = s.view ? view.notifications.filter((n) => !n.read && !s.view!.notifications.some((o) => o.id === n.id)) : [];
       set({ view, clock, armies: s.armies.filter((id) => view.armies[id]?.owner === view.me) });
       for (const n of fresh.filter((x) => x.priority !== 'low').slice(-3)) get().toast({ text: notifyText(n), tone: n.priority === 'urgent' ? 'urgent' : 'normal', provinceId: n.provinceId });
+      const mail = s.view ? view.chat.filter((c) => c.from !== view.me && !s.view!.chat.some((o) => o.id === c.id)) : [];
+      if (mail.length) {
+        const reading = s.panel === 'news' && s.newsTab === 'chat' && !s.folded.panel;
+        set({ letterFrom: mail.at(-1)!.from, letters: reading ? 0 : s.letters + mail.length });
+        if (!reading) for (const c of mail.slice(-2)) get().toast({ text: `สาส์นจาก${nameOf(view, c.from)}: ${c.text}`, tone: 'normal', chat: true });
+      }
       const urgent = fresh.find((n) => n.priority === 'urgent');
       if (urgent && urgent.id !== last && s.sound) { last = urgent.id; chime(); }
       // โหมดคนเดียว: ถูกโจมตีหรือเสียเมืองให้ลดความเร็วลงเพื่อให้ทันตัดสินใจ
@@ -49,10 +58,15 @@ export const useGame = create<S>((set, get) => {
     },
     onClock: (clock) => set({ clock }),
     onStatus: (status) => set({ status }),
+    onBrain: (brainStatus) => set((s) => {
+      if (!s.brain || s.brain.spent === brainStatus.spent) return { brainStatus };
+      const brain = { ...s.brain, spent: brainStatus.spent }; keepBrain(brain); return { brainStatus, brain };
+    }),
   };
-  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false }); };
+  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined }); host.setBrain?.(get().brain); };
   return {
-    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(),
+    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(), brain: readBrain(), letters: 0, newsTab: 'news',
+    setBrain: (brain) => { keepBrain(brain); set({ brain, brainStatus: undefined }); get().host?.setBrain?.(brain); },
     setTrails: (trails) => { try { localStorage.setItem(TRAIL_KEY, trails ? '1' : '0'); } catch { /* ไม่จำ */ } set({ trails }); },
     setMotion: (on) => { try { localStorage.setItem(MOTION_KEY, on ? '1' : '0'); } catch { /* ไม่จำ */ } set({ motion: showMotion(on) }); },
     fold: (k) => set((s) => ({ folded: keepFolded({ ...s.folded, [k]: !s.folded[k] }) })),
