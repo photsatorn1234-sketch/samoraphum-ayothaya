@@ -1,12 +1,12 @@
-import { DAY, fill, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
+import { DAY, fill, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView, type TaleMemo } from 'shared';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
 import { SPEEDS } from './net/connection.ts';
 import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
-import { sync, syncMedals } from './net/account.ts';
-import { heroFor, keepTale, readTale, record, type TaleMemo } from './tale.ts';
+import { sync, syncMedals, syncTale } from './net/account.ts';
+import { heroFor, keepTale, readTale, record } from './tale.ts';
 import { keepMedals, readMedals, type Medals } from './medals.ts';
 import { armsAt, corpsOf } from './forces.ts';
 import { HOME, fetchMap } from './regions.ts';
@@ -95,7 +95,7 @@ export const useGame = create<S>((set, get) => {
       if (mail.length) cues.push('letter');
       cues.sort((a, b) => Number(LOUD.includes(b)) - Number(LOUD.includes(a))).slice(0, 2).forEach(play);
       const over = !!view.result || view.players[view.me].eliminatedAt !== undefined, was = !!s.view && (!!s.view.result || s.view.players[view.me].eliminatedAt !== undefined);
-      if (over && view.tale && view.result && !was) { const tale = record(view, s.tale); keepTale(tale); set({ tale }); }
+      if (over && view.tale && view.result && !was) { const tale = record(view, s.tale); keepTale(tale); set({ tale }); void syncTale(); }
       if (s.view && !over) { const cheer = cheerFor(view, s.view, fresh); if (cheer) { set({ cheer: { ...cheer, n: (s.cheer?.n ?? 0) + 1 } }); play('triumph'); } }
       if (over && s.view && !was) play(view.result?.winners.includes(view.me) ? 'triumph' : 'fall');
       const fights = Object.values(view.armies).filter((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]).map((a) => a.at);

@@ -1,6 +1,6 @@
 /** บัญชีผู้เล่น: เล่นได้โดยไม่ต้องมี เซฟในเครื่องเป็นตัวจริงเสมอ บัญชีเป็นสำเนาที่ตามไปทุกเครื่อง */
 import { create } from 'zustand';
-import { toGameDay, type KingdomId } from 'shared';
+import { mergeTale, toGameDay, type KingdomId, type TaleMemo } from 'shared';
 import { keepMedals, type Medals } from '../medals.ts';
 import { keepTale } from '../tale.ts';
 import { useGame } from '../store.ts';
@@ -51,6 +51,13 @@ async function pushMedals(cloud?: Medals) {
   if (Object.keys(mine).length) take((await call<{ medals: Medals }>('/medals', { medals: mine })).medals);
 }
 const take = (cloud: Medals) => { const medals = { ...useGame.getState().medals, ...cloud }; keepMedals(medals); useGame.setState({ medals }); };
+async function pushTale(cloud?: TaleMemo) {
+  const mine = useGame.getState().tale;
+  if (cloud) { const all = mergeTale(cloud, mine); if (Object.keys(all).every((k) => all[k] === cloud[k])) return takeTale(cloud); }
+  if (Object.keys(mine).length) takeTale((await call<{ tale: TaleMemo }>('/tale', { tale: mine })).tale);
+}
+/** ระหว่างรอคำตอบอาจเพิ่งผ่านด่านเพิ่ม จึงรวมกับของในเครื่องอีกครั้ง */
+const takeTale = (cloud: TaleMemo) => { const tale = mergeTale(cloud, useGame.getState().tale); keepTale(tale); useGame.setState({ tale }); };
 async function push() {
   const me = get().me, s = await readSave(), stamp = s?.savedAt ?? 0;
   if (!me || stamp === me.synced || get().other) return;
@@ -72,11 +79,12 @@ const work = (f: () => Promise<void>) => queue(async () => { if (!ACCOUNTS || !g
 /** ระหว่างเล่น: ส่งเซฟล่าสุดขึ้นบัญชี ไม่มีอะไรเปลี่ยนก็ไม่ส่ง */
 export const sync = () => work(push);
 export const syncMedals = () => work(() => pushMedals());
+export const syncTale = () => work(() => pushTale());
 /** หน้าแรก: ดึงของใหม่จากบัญชี ถ้าทั้งสองที่มีเกมคนละเกมให้ผู้เล่นเลือกเอง */
 export const refresh = () => work(async () => {
   await useGame.getState().closing;
-  const c = await call<{ name: string; rev: number; info: Info | null; medals: Medals }>('');
-  await pushMedals(c.medals);
+  const c = await call<{ name: string; rev: number; info: Info | null; medals: Medals; tale: TaleMemo }>('');
+  await pushMedals(c.medals); await pushTale(c.tale);
   const me = get().me!, stamp = (await readSave())?.savedAt ?? 0;
   if (c.rev === me.rev) { set({ other: undefined }); await push(); } else if (stamp === me.synced) await pull(); else set({ other: { rev: c.rev, info: c.info } });
 });

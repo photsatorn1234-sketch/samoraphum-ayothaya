@@ -78,5 +78,5 @@ export function Chapters() {
     {openError && <p className="warn" role="alert">{openError}</p>}
     <h2>ความเก่งของข้าศึก</h2><div className="seg">{([['easy', 'ง่าย'], ['normal', 'ปานกลาง'], ['hard', 'ยาก']] as const).map(([d, l]) => <button key={d} aria-pressed={d === diff} onClick={() => setDiff(d)}>{l}</button>)}</div>
     <ol className="chapters">{CHAPTERS.map((c, i) => { const t = TALE_TEXT[c.id], ok = unlocked(c.id, tale, medals), done = cleared(c.id, tale, medals), h = heroFor(c.id, tale).hero; return <li key={c.id}><button disabled={!ok || opening} onClick={() => void solo({ tale: c.id, difficulty: diff })}><b>{i + 1}</b><span><strong>{ok ? t.name : 'ยังไม่เปิด'}</strong><small>{ok ? t.tease : `ผ่านด่าน ${i} ก่อน`}</small>{ok && h && <small className="pos">{h.name} ขั้น {leaderLevel(h)} ชนะมา {h.wins} ศึก</small>}</span>{done && <Stars n={tale[c.id]?.stars ?? 1} />}</button></li>; })}</ol>
-    <p className="tip">ดาวและแม่ทัพเก็บในเครื่องนี้ ด่านที่เปิดแล้วตามบัญชีไปเครื่องอื่นได้ เกมรอบปกติของคุณไม่ถูกแทนที่</p></>;
+    <p className="tip">ดาวและแม่ทัพเก็บในเครื่องนี้ ถ้าเข้าสู่ระบบจะตามไปทุกเครื่อง เกมรอบปกติของคุณไม่ถูกแทนที่</p></>;
 }

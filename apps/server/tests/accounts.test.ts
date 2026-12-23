@@ -9,7 +9,7 @@ const A = { name: 'ขุน เล่น', password: 'ความลับ-ย
 it('สมัคร เข้าจากอีกเครื่อง ชื่อซ้ำไม่ได้ และรหัสผ่านไม่ถูกเก็บเป็นข้อความ', async () => {
   const c = boot(), r = await c('POST', '/account/register', undefined, A); expect(r.status).toBe(200); expect(r.json.recovery).toMatch(/^([A-Z0-9]{4}-){3}[A-Z0-9]{4}$/);
   expect((await c('POST', '/account/register', undefined, { ...A, name: ' ขุน  เล่น ' })).status).toBe(409);
-  const l = await c('POST', '/account/login', undefined, A); expect(l.json.name).toBe('ขุน เล่น'); expect((await c('GET', '/account', l.json.token)).json).toEqual({ name: 'ขุน เล่น', rev: 0, info: null, medals: {} });
+  const l = await c('POST', '/account/login', undefined, A); expect(l.json.name).toBe('ขุน เล่น'); expect((await c('GET', '/account', l.json.token)).json).toEqual({ name: 'ขุน เล่น', rev: 0, info: null, medals: {}, tale: {} });
   const bad = await c('POST', '/account/login', undefined, { ...A, password: 'ผิดแน่นอน' }), none = await c('POST', '/account/login', undefined, { name: 'ไม่มี', password: 'ผิดแน่นอน' }); expect([bad.status, none.status]).toEqual([403, 403]); expect(bad.json).toEqual(none.json);
   const dump = JSON.stringify([(await db.query('select * from accounts')).rows, (await db.query('select * from sessions')).rows]); for (const x of [A.password, r.json.recovery, r.json.recovery.replace(/-/g, ''), r.json.token, l.json.token]) expect(dump).not.toContain(x);
   for (const b of [{ name: 'ab', password: '12345678' }, { name: '<b>x</b>', password: '12345678' }, { name: 'abcd', password: '1234567' }, {}]) expect((await c('POST', '/account/register', undefined, b)).status).toBe(400);
@@ -25,6 +25,17 @@ it('เซฟ: เครื่องที่ตามไม่ทันเข�
 it('เหรียญรวมจากหลายเครื่อง คงวันที่ได้ครั้งแรก และทิ้งเหรียญที่ไม่มีจริง', async () => {
   const c = boot(), t = (await c('POST', '/account/register', undefined, A)).json.token, m = (at: number) => ({ kingdom: 'lan', day: 3, at });
   await c('POST', '/account/medals', t, { medals: { firstWin: m(1), ปลอม: m(1) } }); expect((await c('POST', '/account/medals', t, { medals: { firstWin: m(9), hero: m(2) } })).json.medals).toEqual({ firstWin: m(1), hero: m(2) });
+});
+it('เนื้อเรื่อง: รวมผลที่ดีที่สุดจากหลายเครื่อง ส่งพร้อมกันไม่หาย บัญชีเก่าใช้ได้ และข้อมูลแปลกถูกปฏิเสธ', async () => {
+  await db.exec("create table accounts (id text primary key, name text not null, name_key text not null unique, pass text not null, recovery text not null, rev int not null default 0, info jsonb, save text, medals jsonb not null default '{}'::jsonb, created_at timestamptz not null default now(), updated_at timestamptz not null default now())");
+  const c = boot(), t = (await c('POST', '/account/register', undefined, A)).json.token, hero = (xp: number) => ({ id: 'g1', name: 'สิงขรเดช', skill: 'charger', xp, wins: 2 }), put = (tale: unknown, on = c) => on('POST', '/account/tale', t, { tale });
+  const best = { stars: 3, day: 6, lost: [], hero: hero(5) };
+  expect((await put({ tale1: best, ปลอม: best })).json.tale).toEqual({ tale1: best });
+  expect((await put({ tale1: { ...best, stars: 2, hero: hero(99) }, tale2: { stars: 1, day: 9, lost: ['สิงขรเดช'] } })).json.tale).toEqual({ tale1: best, tale2: { stars: 1, day: 9, lost: ['สิงขรเดช'] } });
+  expect((await put({ tale1: { ...best, hero: hero(8) } })).json.tale.tale1.hero.xp).toBe(8);
+  await Promise.all([put({ tale3: best }), put({ tale4: best }, boot()), put({ tale5: best }, boot())]); expect(Object.keys((await c('GET', '/account', t)).json.tale).sort()).toEqual(['tale1', 'tale2', 'tale3', 'tale4', 'tale5']);
+  for (const x of [{ ...best, stars: 4 }, { ...best, hero: { ...hero(1), skill: 'zzz' } }, { ...best, lost: 'x' }, { ...best, hero: { ...hero(1), name: 'ก'.repeat(61) } }]) expect((await put({ tale1: x })).status).toBe(400);
+  expect((await c('POST', '/account/tale', undefined, { tale: {} })).status).toBe(401);
 });
 it('รหัสกู้คืนใช้ได้ครั้งเดียว ตัดเครื่องเดิมออก ออกจากระบบ หมดอายุ และลบบัญชี', async () => {
   const c = boot(), r = (await c('POST', '/account/register', undefined, A)).json, reset = (recovery: string) => c('POST', '/account/reset', undefined, { name: A.name, recovery, password: 'รหัสผ่านใหม่' });

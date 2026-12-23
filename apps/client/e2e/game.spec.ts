@@ -415,3 +415,18 @@ test('เป้าหมายเล็ก ๆ ขึ้นใต้แถบบ
   await p.evaluate(() => { const g = (window as unknown as W).game.getState(), v = structuredClone(g.view); v.notifications.push({ id: 'nz', playerId: 'me', kind: 'cityTaken', priority: 'urgent', params: { province: 'พะโค' }, provinceId: 'p011', createdAt: v.time }); g.host.test(v); });
   await expect(p.locator('.cheer')).toContainText('ยึดพะโคได้แล้ว'); await noOverflow(p); await expect(p.locator('.cheer')).toHaveCount(0, { timeout: 9000 }); expect(errs).toEqual([]);
 });
+test('บัญชี: ดาวและแม่ทัพจากเนื้อเรื่องตามไปอีกเครื่อง ผลที่ดีกว่าไม่ถูกทับ และออกแล้วเครื่องสะอาด', async ({ page: p, browser }, info) => {
+  test.setTimeout(90000); p.setDefaultTimeout(15000); const errs = watch(p), name = `ขุน${info.project.name}${(Date.now() + 5e7) % 1e8}`, pass = 'รหัสลับยาวๆ', d = p.locator('.accountbox');
+  await p.goto('/'); await p.locator('.account button').click(); await p.getByRole('button', { name: /สมัครเลย/ }).click(); await d.locator('[name=username]').fill(name); await d.locator('[name=password]').fill(pass); await noOverflow(p); await d.locator('form .main').click(); await d.getByRole('checkbox', { name: 'เก็บรหัสไว้แล้ว' }).check(); await d.getByRole('button', { name: 'เสร็จแล้ว' }).click();
+  await p.getByRole('button', { name: 'เนื้อเรื่อง' }).click(); await p.locator('.chapters button').first().click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 });
+  const sent = p.waitForResponse((r) => r.url().endsWith('/account/tale') && r.ok());
+  const hero = await p.evaluate(() => { const g = (window as unknown as { game: any }).game.getState(), v = structuredClone(g.view); g.setSpeed(0); v.tale.read = v.tale.told.length; v.time = 6 * 1440; v.result = { winners: ['me'], reason: 'tale', day: 6, ranking: [] }; const a: any = Object.values(v.armies).find((x: any) => x.leader?.name === v.tale.hero); a.leader.xp = 5; g.host.test(v); return v.tale.hero as string; });
+  await sent;
+  const c2 = await browser.newContext(), q = await c2.newPage(), errs2 = watch(q); q.setDefaultTimeout(15000); await q.goto('/');
+  // เครื่องที่สองมีผลแย่กว่าอยู่ก่อน: เข้าแล้วต้องได้ผลที่ดีกว่าจากบัญชี
+  await q.evaluate(() => localStorage.setItem('samo-tale', JSON.stringify({ tale1: { stars: 1, day: 6, lost: ['ใครสักคน'] } }))); await q.reload(); await signIn(q, name, pass); await expect(q.locator('.account b')).toHaveText(name); await q.getByRole('button', { name: 'เนื้อเรื่อง' }).click();
+  await expect(q.getByRole('img', { name: '3 จาก 3 ดาว' })).toBeVisible(); await expect(q.locator('.chapters button').nth(1)).toContainText(hero); await noOverflow(q);
+  await q.locator('.chapters button').nth(1).click(); await expect(q.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(q, 'Object.values(g.view.armies).find((a) => a.leader?.name === g.view.tale.hero).leader.xp')).toBe(5);
+  await q.evaluate(() => (window as unknown as W).game.getState().leave()); await q.locator('.account button').click(); await q.locator('.accountbox').getByRole('button', { name: 'ออกจากระบบ' }).click(); await expect(q.locator('.accountbox')).toHaveCount(0); expect(await q.evaluate(() => localStorage.getItem('samo-tale'))).toBe('{}');
+  expect(errs).toEqual([]); expect(errs2).toEqual([]); await c2.close();
+});

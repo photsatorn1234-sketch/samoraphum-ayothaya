@@ -174,3 +174,11 @@ export function heroAfter(s: GameState, me: PlayerId): Leader | undefined {
 }
 /** คำสั่งที่บทของด่านกำหนดไว้แล้ว เปลี่ยนไม่ได้ */
 export const TALE_FIXED = ['setRelation', 'propose', 'respondProposal', 'leaveCoalition', 'vassalizeCity', 'moveCapital'];
+
+/** ผลที่ดีที่สุดของแต่ละด่าน hero = แม่ทัพหลังจบด่าน ไม่มีค่า = สิ้นชีพ, lost = ชื่อคนที่จากไปแล้ว */
+export type Cleared = { stars: number; day: number; hero?: Leader; lost: string[] };
+export type TaleMemo = Record<string, Cleared>;
+/** ดาวมากกว่าชนะ ถ้าเท่ากันแม่ทัพที่เก่งกว่าชนะ ถ้าเท่ากันอีกเก็บของเดิม */
+const better = (now: Cleared, old?: Cleared) => !old || now.stars > old.stars || (now.stars === old.stars && (now.hero?.xp ?? -1) > (old.hero?.xp ?? -1));
+/** รวมความคืบหน้าสองชุด ใช้ทั้งในเครื่องและบนบัญชี จึงไม่มีเครื่องไหนทับผลที่ดีกว่า */
+export const mergeTale = (old: TaleMemo, more: TaleMemo): TaleMemo => ({ ...old, ...Object.fromEntries(Object.entries(more).filter(([id, c]) => better(c, old[id]))) });
