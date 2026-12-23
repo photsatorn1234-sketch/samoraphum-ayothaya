@@ -76,6 +76,19 @@ test('ภาพเคลื่อนไหวเล่นตอนพักเ�
   await p.reload(); await begin(p); await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await expect(off).not.toBeChecked();
   expect(errs).toEqual([]);
 });
+test('ทัพทิ้งรอยเท้าไว้ข้างหลัง และปิดได้ในตั้งค่า', async ({ page: p }) => {
+  const errs = watch(p); await begin(p);
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.setMotion(false); g.foldAll(true); const v = g.view, a = Object.values<any>(v.armies).find((x) => x.owner === 'me' && x.at !== v.players.me.capital); void g.send({ type: 'moveArmy', armyId: a.id, target: v.players.me.capital }); });
+  await expect.poll(() => st(p, 'Object.values(g.view.armies).some(a => a.owner === "me" && a.leg)')).toBe(true);
+  await p.evaluate(() => (window as unknown as W).game.getState().setSpeed(3));
+  await expect.poll(() => st(p, 'Object.values(g.view.armies).some(a => a.owner === "me" && a.leg && a.leg.departAt > 0)'), { timeout: 40000 }).toBe(true);
+  await p.evaluate(() => (window as unknown as W).game.getState().setSpeed(0)); await p.waitForTimeout(5500);
+  const shot = async () => { await p.waitForTimeout(500); return p.screenshot({ path: test.info().outputPath('trail.png') }); };
+  const on = await shot(); await p.evaluate(() => (window as unknown as W).game.getState().setTrails(false)); const off = await p.waitForTimeout(500).then(() => p.screenshot());
+  expect(on.equals(off)).toBe(false);
+  await p.evaluate(() => (window as unknown as W).game.getState().setTrails(true)); expect((await shot()).equals(on)).toBe(true);
+  expect(errs).toEqual([]);
+});
 test('เล่นกับเพื่อน: สองคนอยู่ห้องเดียวกันและคุยกันได้', async ({ browser, isMobile }) => {
   test.skip(isMobile, 'ใช้เซิร์ฟเวอร์เดียวกัน ตรวจบนจอใหญ่พอ');
   const open = async (name: string, k: string) => { const p = await (await browser.newContext({ baseURL: 'http://localhost:5173' })).newPage(); await p.goto('/'); await p.getByRole('button', { name: 'เล่นกับเพื่อน' }).click(); await p.getByLabel('ชื่อที่ให้เพื่อนเห็น').fill(name); await p.getByRole('button', { name: 'เข้าเล่น' }).click(); await p.getByRole('radio', { name: k }).click(); return p; };

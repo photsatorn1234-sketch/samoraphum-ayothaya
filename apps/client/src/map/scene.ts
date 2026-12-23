@@ -1,10 +1,11 @@
 import Phaser from 'phaser';
-import { KINGDOMS, NEUTRAL, REBELS, findPath, positionAt, unitCount, type Army, type Province } from 'shared';
+import { KINGDOMS, NEUTRAL, REBELS, findPath, positionAt, th, unitCount, type Army, type Province } from 'shared';
 import { gameNow, map, useGame } from '../store.ts';
 import { Fx } from './fx.ts';
+import { Trails } from './trails.ts';
 import { contains, paintBase, paintPolitical, politicalKey } from './paint.ts';
 
-type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; seed: number };
+type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; who: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; seed: number };
 type Path = { pts: { x: number; y: number }[]; col: number; a: number };
 const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color;
 const def = map.def;
@@ -22,6 +23,7 @@ export class MapScene extends Phaser.Scene {
   private unsub: (() => void)[] = [];
   private lastPos = '';
   private fx!: Fx;
+  private trails!: Trails;
   private paths: Path[] = [];
   private waved = 0;
 
@@ -33,7 +35,7 @@ export class MapScene extends Phaser.Scene {
     const base = mk('base'); paintBase(base.context, def); base.refresh();
     this.political = mk('political');
     for (const k of ['base', 'political']) this.add.image(0, 0, k).setOrigin(0).setScale(1 / this.res);
-    this.fx = new Fx(this); this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4);
+    this.fx = new Fx(this); this.trails = new Trails(this); this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4);
     for (const p of def.provinces) {
       const sea = p.terrain === 'sea', t = this.add.text(p.center.x, p.center.y + (sea ? 0 : 8), p.name, { fontFamily: p.points === 10 ? 'Charm' : 'Sarabun', fontSize: p.points === 10 ? '21px' : p.points === 5 ? '15px' : '13px', fontStyle: p.points >= 5 ? 'bold' : sea ? 'italic' : 'normal', color: sea ? '#a9c6d8' : '#2c1a16', stroke: sea ? '#1d3a5c' : '#f3e7c6', strokeThickness: sea ? 2 : 3.5, padding: { top: 5, bottom: 3 } });
       t.setOrigin(0.5, 0).setResolution(Math.min(2, devicePixelRatio)).setDepth(6);
@@ -51,6 +53,7 @@ export class MapScene extends Phaser.Scene {
     this.unsub.push(useGame.subscribe((s, o) => {
       if (s.focus !== o.focus && s.focus) this.look(s.focus.id);
       if (s.view !== o.view || s.armies !== o.armies || s.province !== o.province || s.target !== o.target) this.sync();
+      if (!s.trails && o.trails) this.trails.hide();
       if (s.motion !== o.motion) { this.fx.clear(); this.lastPos = ''; for (const f of this.flags.values()) this.cloth(f, 0, 0); }
     }));
     this.events.once('destroy', () => this.unsub.forEach((f) => f()));
@@ -140,7 +143,9 @@ export class MapScene extends Phaser.Scene {
     let f = this.flags.get(a.id);
     if (!f) {
       const cloth = this.add.graphics(), text = this.add.text(5, -21, '', { fontFamily: 'Sarabun', fontSize: '13px', fontStyle: 'bold', color: '#fff6df' }).setOrigin(0, 0.5).setResolution(Math.min(2, devicePixelRatio));
-      f = { cloth, text, box: this.add.container(0, 0, [cloth, text]).setDepth(8), key: '', w: 24, col: 0, mine: false, picked: false, seed: Math.random() * 6 }; this.flags.set(a.id, f);
+      // ชื่ออาณาจักรใต้ธง ขึ้นเฉพาะทัพของผู้อื่นที่กำลังเดิน
+      const col = '#' + Trails.color(v!, a.owner).toString(16).padStart(6, '0'), who = this.add.text(0, 4, a.owner === REBELS ? 'กบฏ' : v!.players[a.owner] ? th.kingdom[v!.players[a.owner].kingdom].replace('กรุงศรี', '') : '', { fontFamily: 'Sarabun', fontSize: '12px', fontStyle: 'bold', color: '#fff6df', stroke: col, strokeThickness: 4, padding: { top: 4, bottom: 2 } }).setOrigin(0.5, 0).setResolution(Math.min(2, devicePixelRatio)).setVisible(false);
+      f = { cloth, text, who, box: this.add.container(0, 0, [cloth, text, who]).setDepth(8), key: '', w: 24, col: 0, mine: false, picked: false, seed: Math.random() * 6 }; this.flags.set(a.id, f);
     }
     const label = a.approx ? { small: 'น้อย', medium: 'กลาง', large: 'ใหญ่' }[a.approx] : String(unitCount(a)), key = `${label}${a.owner}${picked}${!!a.voyage}`;
     if (f.key === key) return;
@@ -170,11 +175,13 @@ export class MapScene extends Phaser.Scene {
         const p = positionAt(map, a, now);
         let dx = 0, dy = 0;
         if (!a.leg) { const n = (stack[a.at] = (stack[a.at] ?? -1) + 1); dx = (n * 13 - 4) / z; dy = ((n % 2) * 7 - 6) / z; }
+        f.who.setVisible(!!a.leg && a.owner !== v.me && z > 0.6);
         f.box.setPosition(p.x + dx, p.y + dy).setScale(1 / z);
       }
       for (const { p, t } of this.labels) { const on = p.points === 10 || (p.points === 5 && z > 0.65) || (p.terrain === 'sea' ? z > 0.8 : z > 1.2); t.setVisible(on); if (on) t.setScale(1 / z).setY(p.center.y + (p.terrain === 'sea' ? 0 : (p.points === 10 ? 3 : 2) + 3 / z)); }
       this.paths = this.routes(v, now); if (!s.motion) this.dashes(z, 0);
     }
+    if (s.trails) this.trails.draw(v, now, s.motion);
     if (s.motion) {
       this.fx.draw(v, now); this.dashes(z, this.time.now / 45);
       if (this.time.now - this.waved > 50) {
