@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { SKILLS, B, BUILDINGS, RESEARCH, UNITS, eventGaps, lastDay, paced, pointsToWin, th, toGameDay, victoryShare, type PlayerView, type BuildingKey, type ResourceKey, type UnitClass, type UnitKey } from 'shared';
+import { SKILLS, B, BUILDINGS, RESEARCH, UNITS, eventGaps, lastDay, paced, pointsToWin, th, toGameDay, victoryShare, type PlayerView, type BuildingKey, type UnitClass, type UnitKey } from 'shared';
 import { Res } from '../icons.tsx';
+import { FROM } from '../resinfo.ts';
 import { skillText } from '../Story.tsx';
 import { map, useGame } from '../store.ts';
 import { Panel, Price, useView } from '../ui.tsx';
@@ -16,7 +17,6 @@ function Units({ boats }: { boats?: boolean }) {
       <small>{d.bonuses.length > 0 && <span className="pos">ข่ม{d.bonuses.map((b) => `${called(b.vs)}${b.when === 'def' ? ' (ตอนรับ)' : ''}`).join(' ')}</span>}{fear.length > 0 && <span className="neg">ระวัง{fear.map((x) => th.unit[x]).join(' ')}</span>}<span>ต้องมี {need.join(' และ ')}</span></small></li>;
   })}</ul>;
 }
-const FROM: [ResourceKey, string][] = [['rice', 'นาข้าวในที่ลุ่ม เพิ่มด้วยทำนบและสะพานปลา ใช้เลี้ยงทหารทุกวัน'], ['timber', 'เมืองป่า เพิ่มด้วยโรงเลื่อย ใช้ก่อสร้างและต่อเรือ'], ['iron', 'เมืองที่มีเหล็ก เพิ่มด้วยบ่อเหล็กและโรงตีเหล็ก ใช้ทำดาบและปืน'], ['coin', 'ภาษีทุกเมือง เพิ่มด้วยตลาดและขนอน ใช้เกือบทุกอย่าง'], ['gunpowder', 'โรงดินปืนหรือซื้อจากพ่อค้าต่างชาติ ใช้กับปืนและเรือรบ'], ['elephant', 'เพนียดในเมืองป่า ใช้เกณฑ์ช้างศึก'], ['forestGoods', 'เมืองป่าและเมืองเขา ขายพ่อค้าต่างชาติได้ราคาดี']];
 const Do = ({ items }: { items: ReactNode[] }) => <ul className="do">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
 
 /** หัวข้อคู่มือ รหัสตรงกับ topic ของคำแนะนำ */
@@ -26,7 +26,7 @@ const TOPICS: [string, string, (v: PlayerView) => ReactNode][] = [
     `หลังวันที่ ${paced(B.victory.easeFrom, v.pace)} เกณฑ์ลดลงทุกวัน จึงควรขยายเรื่อย ๆ ไม่ต้องรีบเสี่ยง`, `ถ้าไม่มีใครถึง คนที่คะแนนนำเมื่อจบวันที่ ${lastDay(v.pace)} ชนะ`,
     `สหพันธมิตรรวมกันได้ ${B.diplomacy.coalitionMax} อาณาจักรและชนะร่วมกัน แต่ใช้คะแนนมากกว่า`, 'เสียเมืองทั้งหมดคือแพ้ เก็บทัพไว้เฝ้าเมืองหลวงเสมอ']} /><p className="tip">แผนที่แนะนำ: วันที่ 1 ถึง {paced(10, v.pace)} ยึดเมืองอิสระและลงทุนทำกิน วันที่ {paced(10, v.pace)} ถึง {paced(20, v.pace)} สร้างทัพใหญ่และผูกมิตร หลังจากนั้นเลือกเพื่อนบ้านที่อ่อนที่สุดทีละราย</p></>],
   ['control', 'บังคับแผนที่และเวลา', () => <Do items={['แตะเมืองเพื่อดูข้อมูล แตะธงทัพแล้วแตะเมืองปลายทางเพื่อสั่งเดิน', 'ลากเพื่อเลื่อน ล้อเมาส์หรือสองนิ้วเพื่อซูม', 'เมาส์: คลิกขวาที่เมืองเพื่อสั่งเดินทันที กด Shift แล้วลากเพื่อเลือกหลายทัพ', 'ปุ่มเวลาอยู่มุมล่างขวา หยุดคิดได้ทุกเมื่อ สั่งงานตอนหยุดได้ แป้นเว้นวรรคคือหยุดหรือเดิน', 'ทุกแถบย่อได้ด้วยลูกศร หรือกดย่อทั้งหมดมุมบนขวา', 'เกมบันทึกให้เองในเครื่องนี้']} />],
-  ['stock', 'ทรัพยากร', () => <><ul className="plain">{FROM.map(([k, t]) => <li key={k} className="from"><Res k={k} size={20} /><span><b>{th.resource[k]}</b> {t}</span></li>)}</ul><Do items={['เลขเล็กใต้ทรัพยากรคือได้หรือเสียต่อวัน สีแดงคือติดลบ', 'คลังมีเพดาน ส่วนเกินทิ้งเปล่า ยิ่งมีเมืองมากเพดานยิ่งสูง', 'ข้าวหมด ทหารอดตายและขวัญทัพตก เงินหมด สิ่งก่อสร้างที่มีค่าบำรุงหยุดทำงาน']} /></>],
+  ['stock', 'ทรัพยากร', () => <><ul className="plain">{FROM.map(([k, t]) => <li key={k} className="from"><Res k={k} size={20} /><span><b>{th.resource[k]}</b> {t}</span></li>)}</ul><Do items={['เลขเล็กใต้ทรัพยากรคือได้หรือเสียต่อวัน สีแดงคือติดลบ', 'แตะช่องทรัพยากรบนแถบบนเพื่อดูว่าได้จากไหนและใช้ไปกับอะไร', 'คลังมีเพดาน ส่วนเกินทิ้งเปล่า ยิ่งมีเมืองมากเพดานยิ่งสูง', 'ข้าวหมด ทหารอดตายและขวัญทัพตก เงินหมด สิ่งก่อสร้างที่มีค่าบำรุงหยุดทำงาน']} /></>],
   ['city', 'ขวัญเมืองและกบฏ', () => <><p>ขวัญยิ่งสูง เมืองยิ่งผลิตมาก ถ้าต่ำกว่า {B.morale.rebelBelow} มีโอกาสเกิดกบฏทุกวัน</p><Do items={[`เพิ่มขวัญ: วัด (+${B.morale.temple} ต่อระดับ) กำแพง ทัพประจำเมือง และอยู่ใกล้เมืองหลวง`, 'ลดขวัญ: ข้าศึกอยู่ใกล้ รบหลายศึก ข้าวหรือเงินขาด เพิ่งถูกยึด ถูกจารชนปลุกปั่น', `เมืองที่เพิ่งยึดเริ่มที่ ${B.morale.afterCapture} และผลิตได้ ${pct(B.economy.occupiedOutput)}`, 'กดที่แถบขวัญในหน้าเมืองเพื่อดูว่าอะไรดันหรือฉุดอยู่']} /></>],
   ['build', 'สิ่งก่อสร้าง', () => <><p>แต่ละเมืองสร้างได้ทีละอย่าง ยกระดับซ้ำได้ ยิ่งสูงยิ่งแพง</p>{(Object.keys(th.buildingGroup) as (keyof typeof th.buildingGroup)[]).map((g) => <div key={g}><h4>{th.buildingGroup[g]}</h4><ul className="plain">{(Object.keys(BUILDINGS) as BuildingKey[]).filter((k) => BUILDINGS[k].group === g).map((k) => <li key={k} className="def"><b>{th.building[k]}</b><span>{th.buildingDesc[k]}</span><Price cost={BUILDINGS[k].baseCost} /></li>)}</ul></div>)}</>],
   ['units', 'ทหารและการแก้ทาง', () => <><p>ผสมหลายชนิด อย่าใช้ชนิดเดียวล้วน ชนิดเดียวกันเกิน 8 กองในทัพจะออกแรงได้ครึ่งเดียว เกิน 20 เหลือหนึ่งในห้า</p><Units /></>],

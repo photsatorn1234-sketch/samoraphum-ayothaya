@@ -1,7 +1,7 @@
 import { B, BUILDINGS, RESOURCE_KEYS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { toGameDay } from '../time.ts';
-import type { ArmyId, BuildingKey, GameState, PlayerId, ProvinceState, ResourceKey, Stock } from '../types/index.ts';
+import type { ArmyId, BuildingKey, GameState, PlayerId, ProvinceState, ResourceKey, Stock, UnitKey } from '../types/index.ts';
 import { leaderLost, leaderUpkeep } from './leaders.ts';
 import type { MapIndex } from './map.ts';
 import { armiesOf, gain, getModifier, isCaptured, level, notify, provincesOf, stockCap, type Sim } from './core.ts';
@@ -110,3 +110,36 @@ export const prune = (groups: { key: keyof typeof UNITS; count: number }[]) => {
   return groups.some((g) => g.key !== 'general');
 };
 export const ownsAny = (s: GameState, pid: PlayerId) => provincesOf(s, pid).length > 0;
+
+/** ที่มาหรือที่ไปหนึ่งรายการของทรัพยากร n คือจำนวนเมือง หน่วยทหาร หรือคน */
+export type LedgerLine = { kind: 'land' | 'building' | 'tribute' | 'unit' | 'care' | 'spy'; key?: BuildingKey | UnitKey; n: number; amount: number };
+/** แจกแจงรายวันของทรัพยากรหนึ่ง ผลรวม gain ลบ use ต้องเท่ากับ computeDailyIncome เสมอ */
+export function dailyLedger(s: GameState, m: MapIndex, pid: PlayerId, k: ResourceKey | 'manpower'): { gain: LedgerLine[]; use: LedgerLine[] } {
+  const gain = new Map<string, LedgerLine>(), use = new Map<string, LedgerLine>();
+  const put = (to: Map<string, LedgerLine>, kind: LedgerLine['kind'], amount: number, n = 1, key?: LedgerLine['key']) => {
+    if (Math.abs(amount) < 1e-9) return;
+    const id = `${kind}:${key ?? ''}`, l = to.get(id) ?? { kind, key, n: 0, amount: 0 };
+    l.n += n; l.amount += amount; to.set(id, l);
+  };
+  const own = provincesOf(s, pid), inc = computeDailyIncome(s, m, pid);
+  // โบนัสของสิ่งก่อสร้างแต่ละชนิดบวกกันตรง ๆ จึงหาส่วนของมันได้จากผลต่างเมื่อมีกับไม่มี
+  const split = (p: ProvinceState, f: (x: ProvinceState) => number) => {
+    const bare = f({ ...p, buildings: {} });
+    put(gain, 'land', bare);
+    for (const b of Object.keys(p.buildings) as BuildingKey[]) if (p.buildings[b]) put(gain, 'building', f({ ...p, buildings: { [b]: p.buildings[b] } }) - bare, 1, b);
+  };
+  if (k === 'manpower') {
+    const mult = getModifier(s, pid, 'manpower').mult;
+    for (const p of own) split(p, (x) => x.pop * E.manpowerRate * (x.morale / 100) * (1 + E.barracksManpower * level(s, x, 'barracks')) * mult);
+  } else {
+    for (const p of own) {
+      split(p, (x) => provinceOutput(s, m, x)[k]);
+      for (const b of Object.keys(p.buildings) as BuildingKey[]) if ((p.buildings[b] ?? 0) > 0 && !p.disabled?.includes(b)) put(use, 'care', BUILDINGS[b].upkeep[k] ?? 0);
+    }
+    for (const a of armiesOf(s, pid)) for (const g of a.groups) put(use, 'unit', (UNITS[g.key].upkeep[k] ?? 0) * g.count * (k === 'rice' ? leaderUpkeep(a) : 1), g.count, g.key);
+    if (k === 'coin') for (const sp of Object.values(s.spies)) if (sp.owner === pid) put(use, 'spy', B.spy.wage);
+    put(inc.tribute[k] > 0 ? gain : use, 'tribute', Math.abs(inc.tribute[k]));
+  }
+  const sorted = (x: Map<string, LedgerLine>) => [...x.values()].sort((a, b) => b.amount - a.amount);
+  return { gain: sorted(gain), use: sorted(use) };
+}

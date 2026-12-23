@@ -332,3 +332,17 @@ test('รอบสั้น: เลือกจากหน้าแรก เ�
   expect(await p.evaluate(() => (window as unknown as W).game.getState().view.pace)).toBe('short'); await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.setGuide({ off: true }); g.set({ panel: 'rank' }); }); await expect(p.getByText(/เมื่อจบวันที่ 24/)).toBeVisible(); await expect(p.getByText(/หลังวันที่ 7 คะแนน/)).toBeVisible(); await p.screenshot({ path: info.outputPath('short-rank.png') });
   await p.evaluate(() => (window as unknown as W).game.getState().leave()); await expect(p.locator('.resume')).toContainText('รอบสั้น'); await p.reload(); await p.locator('.resume').click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 20000 }); expect(await p.evaluate(() => (window as unknown as W).game.getState().view.pace)).toBe('short'); expect(errs).toEqual([]);
 });
+test('แตะทรัพยากร: หน้าต่างห้อยลงมา บอกที่มาที่ใช้ สลับช่อง และปิดได้ทุกทาง', async ({ page: p }, info) => {
+  const errs = watch(p); await begin(p); await p.evaluate(() => (window as unknown as W).game.getState().setGuide({ off: true }));
+  const cell = p.locator('.res button'), box = p.locator('.purse'); await expect(cell).toHaveCount(9);
+  for (let i = 0; i < 9; i++) {
+    await cell.nth(i).click(); await expect(box).toHaveCount(1); await expect(cell.nth(i)).toHaveAttribute('aria-expanded', 'true'); await p.waitForTimeout(250); await noOverflow(p);
+    const b = (await box.boundingBox())!, bar = (await p.locator('.top').boundingBox())!, view = p.viewportSize()!; expect(b.x).toBeGreaterThanOrEqual(0); expect(b.x + b.width).toBeLessThanOrEqual(view.width); expect(b.y).toBeGreaterThanOrEqual(bar.y + bar.height - 1); expect(b.y + b.height).toBeLessThanOrEqual(view.height);
+    if ([0, 3, 6, 7, 8].includes(i)) await p.screenshot({ path: info.outputPath(`purse-${i}.png`) });
+  }
+  await cell.nth(0).click(); await expect(box.getByRole('heading', { name: /ได้ต่อวัน/ })).toBeVisible(); await expect(box.getByRole('heading', { name: /ใช้ต่อวัน/ })).toBeVisible(); await expect(box).toContainText('ไพร่');
+  await cell.nth(0).click(); await expect(box).toHaveCount(0);
+  await cell.nth(6).click(); await p.keyboard.press('Escape'); await expect(box).toHaveCount(0);
+  await cell.nth(6).click(); await box.getByRole('button', { name: 'ปิดรายละเอียด' }).click(); await expect(box).toHaveCount(0);
+  await cell.nth(6).click(); const c = (await p.locator('canvas').boundingBox())!; await p.mouse.click(c.x + 30, c.y + c.height * 0.8); await expect(box).toHaveCount(0); expect(errs).toEqual([]);
+});

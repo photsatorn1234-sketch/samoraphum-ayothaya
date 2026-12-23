@@ -95,3 +95,18 @@ describe('รอบสั้น', () => {
     const got = [1002, 1004, 1005].map((seed) => { const s = g.advance(g.newGame(full, seed, []), full, 30 * D); return Object.values(s.provinces).filter((p) => p.owner === 'ai-pat' && full.byId[p.id].coreOf !== 'pat').length; }); expect(Math.max(...got)).toBeGreaterThan(2);
   }, 60000);
 });
+
+describe('แจกแจงรายรับรายจ่าย', () => {
+  it('ผลรวมทุกรายการตรงกับตัวเลขสุทธิของเกม ทุกอาณาจักร ทุกทรัพยากร ตลอดรอบ', () => {
+    const full = g.loadMap(JSON.parse(readFileSync(new URL('../src/maps/ayothaya-full.json', import.meta.url), 'utf8')) as g.MapDef), kinds = new Set<string>();
+    let s = g.newGame(full, 11, []);
+    for (const d of [0, 6, 14, 24, 34]) {
+      s = g.advance(s, full, d * D);
+      for (const pid of Object.keys(s.players)) for (const st of [s, g.viewFor(s, full, pid)]) {
+        const inc = g.computeDailyIncome(st, full, pid), sum = (x: g.LedgerLine[]) => x.reduce((n, l) => n + l.amount, 0);
+        for (const k of [...g.RESOURCE_KEYS, 'manpower'] as const) { const l = g.dailyLedger(st, full, pid, k); [...l.gain, ...l.use].forEach((x) => { kinds.add(x.kind); expect(x.amount).toBeGreaterThan(0); }); expect(sum(l.gain) - sum(l.use)).toBeCloseTo(k === 'manpower' ? inc.manpower : inc.net[k], 6); }
+      }
+    }
+    for (const k of ['land', 'building', 'unit']) expect(kinds).toContain(k);
+  }, 60000);
+});

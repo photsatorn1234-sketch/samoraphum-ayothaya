@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { RESOURCE_KEYS, computeDailyIncome, isPlayer, lunarMonth, nameOf, pointsToWin, season, stockCap, th, toGameDay, toGameHour } from 'shared';
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from 'react';
+import { RESOURCE_KEYS, computeDailyIncome, isPlayer, lunarMonth, nameOf, pointsToWin, season, th, toGameDay, toGameHour } from 'shared';
 import { Advisor } from './Advisor.tsx';
 import { Nav, Res } from './icons.tsx';
 import { SPEEDS } from './net/connection.ts';
@@ -7,6 +7,7 @@ import { ArmyPanel, MoveBar } from './panels/Army.tsx';
 import { GuidePanel } from './panels/Guide.tsx';
 import { ProvincePanel } from './panels/Province.tsx';
 import { DiplomacyPanel, NewsPanel, RankPanel, Ranking, ResearchPanel, SettingsPanel, SpiesPanel, TradePanel } from './panels/Realm.tsx';
+import { Purse, type PurseKey } from './Purse.tsx';
 import { EventCard, MedalWatch } from './Story.tsx';
 import { ShareResult } from './Share.tsx';
 import { map, useGame, type Panel, type Part } from './store.ts';
@@ -19,13 +20,16 @@ function Stock({ n, rate }: { n: number; rate: number }) {
   return <b key={hit.k} className={hit.tone}>{num(n)}</b>;
 }
 function TopBar() {
-  const v = useView(), now = useNow(), me = v.players[v.me], day = toGameDay(now), inc = useMemo(() => computeDailyIncome(v, map, v.me), [v]), cap = useMemo(() => stockCap(v, v.me), [v]);
+  const v = useView(), now = useNow(), me = v.players[v.me], day = toGameDay(now), inc = useMemo(() => computeDailyIncome(v, map, v.me), [v]);
   const on = useGame((s) => s.audio.on), folded = useGame((s) => s.folded), all = ['top', 'nav', 'advisor', 'speed'].every((k) => folded[k as Part]);
+  const [purse, setPurse] = useState<{ k: PurseKey; x: number }>();
+  const tap = (k: PurseKey) => ({ 'aria-expanded': purse?.k === k, 'aria-haspopup': 'dialog' as const, onClick: (e: MouseEvent<HTMLElement>) => { const r = e.currentTarget.getBoundingClientRect(); setPurse(purse?.k === k ? undefined : { k, x: r.left + r.width / 2 }); } });
   return <header className="top">
     <div className="when"><b>วันที่ {day}</b><span>{th.months[lunarMonth(day) - 1]} {String(toGameHour(now)).padStart(2, '0')}:00</span><span className={`season ${season(day)}`}>{th.season[season(day)]}</span></div>
-    <ul className="res" hidden={folded.top}>{RESOURCE_KEYS.map((k) => <li key={k} title={`${th.resource[k]} ความจุ ${num(cap[k])}`} className={inc.net[k] < -0.5 ? 'down' : ''}><Res k={k} /><span className="sr">{th.resource[k]}</span><Stock n={me.stock[k]} rate={inc.net[k]} /><small>{k === 'elephant' ? `+${inc.net[k].toFixed(1)}` : signed(inc.net[k])}</small></li>)}
-      <li title="ไพร่พลที่เกณฑ์ได้"><Res k="manpower" /><span className="sr">ไพร่พล</span><Stock n={me.manpower} rate={inc.manpower} /><small>{signed(inc.manpower)}</small></li>
-      <li title="คะแนนอำนาจ" data-guide="points"><Res k="points" /><span className="sr">คะแนนอำนาจ</span><b>{me.points}</b><small>/ {pointsToWin(map, day, v.pace)}</small></li></ul>
+    <ul className="res" hidden={folded.top}>{RESOURCE_KEYS.map((k) => <li key={k} className={inc.net[k] < -0.5 ? 'down' : ''}><button {...tap(k)}><Res k={k} /><span className="sr">{th.resource[k]}</span><Stock n={me.stock[k]} rate={inc.net[k]} /><small>{k === 'elephant' ? `+${inc.net[k].toFixed(1)}` : signed(inc.net[k])}</small></button></li>)}
+      <li><button {...tap('manpower')}><Res k="manpower" /><span className="sr">ไพร่พล</span><Stock n={me.manpower} rate={inc.manpower} /><small>{signed(inc.manpower)}</small></button></li>
+      <li data-guide="points"><button {...tap('points')}><Res k="points" /><span className="sr">คะแนนอำนาจ</span><b>{me.points}</b><small>/ {pointsToWin(map, day, v.pace)}</small></button></li></ul>
+    {purse && !folded.top && <Purse {...purse} inc={inc} onClose={() => setPurse(undefined)} />}
     <div className="tools"><button className="icon" aria-label="คู่มือ" title="คู่มือ" onClick={() => useGame.getState().open('guide')}><Nav k="guide" /></button><button className="icon" aria-pressed={!on} aria-label={on ? 'ปิดเสียงทั้งหมด' : 'เปิดเสียง'} title={on ? 'ปิดเสียงทั้งหมด' : 'เปิดเสียง'} onClick={() => useGame.getState().setAudio({ on: !on })}><Nav k={on ? 'sound' : 'mute'} /></button><button className="icon" aria-pressed={all} aria-label={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด'} title={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด ดูแผนที่เต็มจอ'} onClick={() => useGame.getState().foldAll(!all)}><Nav k={all ? 'restore' : 'clear'} /></button><Fold k="top" name="แถบทรัพยากร" up /></div>
   </header>;
 }
