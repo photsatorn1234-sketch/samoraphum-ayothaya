@@ -88,3 +88,6 @@ input, select { background: #2a0a0c; border: 1px solid var(--line); border-radiu
 .room.invite { background: rgba(226, 176, 74, 0.13); outline: 1px solid var(--gold); padding: 10px; }
 .room .acts { justify-content: flex-end; }
 .seg.wrap { flex-wrap: wrap; } .seg.wrap button { flex: 1 0 30%; }
+dialog.closed { background: var(--lac); color: var(--ivory); border: 2px solid var(--gold); border-radius: 10px; padding: 24px; width: min(460px, calc(100vw - 32px)); } dialog.closed::backdrop { background: rgba(12, 16, 32, 0.7); }
+dialog.closed h2 { color: var(--gold2); font-size: 1.7rem; margin: 0; } dialog.closed p { margin-top: 12px; } dialog.closed .acts { margin-top: 20px; }
+a.button { display: inline-flex; align-items: center; min-height: 38px; padding: 6px 12px; border-radius: 5px; background: var(--red); color: #fff8e8; font-weight: 700; text-decoration: none; }

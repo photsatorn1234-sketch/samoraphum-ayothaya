@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KINGDOMS, th, toGameDay, type Difficulty, type KingdomId } from 'shared';
 import { Kanok } from './icons.tsx';
 import { readSave, type Save } from './net/save.ts';
@@ -15,20 +15,48 @@ const Picker = ({ pick, onPick, taken = [] }: { pick: KingdomId; onPick: (k: Kin
   <div className="kingdoms" role="radiogroup" aria-label="อาณาจักร">{map.def.kingdoms.map((k) => <button key={k} role="radio" aria-checked={k === pick} disabled={taken.includes(k)} onClick={() => onPick(k)}><i className="dot" style={{ background: KINGDOMS[k].color }} />{th.kingdom[k]}</button>)}</div>
   <p className="perk"><b>{th.kingdom[pick]}</b> เมืองหลวง{CAP[pick].name} {th.kingdomPerk[pick]}</p></>;
 
+/** โหมดหลายคนต้องมีฐานข้อมูล เปิดด้วย VITE_MULTIPLAYER=1 ตอน build */
+const MULTIPLAYER = import.meta.env.DEV || import.meta.env.VITE_MULTIPLAYER === '1';
+/** ลิงก์สนับสนุน (ไม่บังคับ) แผน Hobby ของ Vercel ห้ามขอรับเงินบนเว็บ ให้ตั้งเมื่อย้ายไปแผนที่อนุญาตแล้ว */
+const SUPPORT_URL = import.meta.env.VITE_SUPPORT_URL as string | undefined;
+function ClosedDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null), [shared, setShared] = useState(false);
+  useEffect(() => { if (open) ref.current?.showModal(); else ref.current?.close(); }, [open]);
+  const share = async () => {
+    const url = location.origin;
+    if (navigator.share) { await navigator.share({ title: th.title, text: 'เกมวางแผนยุคกรุงศรีอยุธยา เล่นฟรีในเบราว์เซอร์', url }).catch(() => {}); return; }
+    await navigator.clipboard.writeText(url).then(() => setShared(true), () => prompt('คัดลอกลิงก์นี้', url));
+  };
+  return <dialog ref={ref} className="closed" onClose={onClose} aria-labelledby="closed-title"><h2 id="closed-title">โหมดเล่นกับเพื่อนยังไม่เปิด</h2>
+    <p>โหมดนี้ทำเสร็จแล้ว แต่ต้องมีค่าเซิร์ฟเวอร์ทุกเดือน และตอนนี้ทุนยังไม่พอ</p>
+    <p>{SUPPORT_URL ? 'ถ้าอยากให้เปิดจริง ช่วยสมทบค่าเซิร์ฟเวอร์ หรือชวนเพื่อนมาเล่นโหมดคนเดียวกันก่อนได้เลย' : 'ถ้าอยากให้เปิดจริง ช่วยได้ด้วยการชวนเพื่อนมาเล่นโหมดคนเดียวกันก่อน'}</p>
+    <div className="acts">{SUPPORT_URL && <a className="button main" href={SUPPORT_URL} target="_blank" rel="noreferrer">ช่วยค่าเซิร์ฟเวอร์</a>}<button className={SUPPORT_URL ? '' : 'main'} onClick={() => void share()}>{shared ? 'คัดลอกลิงก์แล้ว' : 'ชวนเพื่อนมาเล่น'}</button><button onClick={onClose}>เล่นคนเดียวก่อน</button></div></dialog>;
+}
+type InstallEvent = Event & { prompt: () => Promise<void> };
+let installEvent: InstallEvent | undefined;
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvent = e as InstallEvent; dispatchEvent(new Event('can-install')); });
+/** ติดตั้งเป็นแอป เล่นได้แม้ไม่มีเน็ต */
+function Install() {
+  const [ready, setReady] = useState(!!installEvent), ios = /iPhone|iPad/.test(navigator.userAgent) && !matchMedia('(display-mode: standalone)').matches;
+  useEffect(() => { const f = () => setReady(true); addEventListener('can-install', f); return () => removeEventListener('can-install', f); }, []);
+  if (ready) return <button onClick={() => { void installEvent?.prompt(); installEvent = undefined; setReady(false); }}>ติดตั้งเกมลงเครื่อง</button>;
+  return ios ? <p className="tip">ติดตั้งบน iPhone: เปิดใน Safari กดปุ่มแชร์ แล้วเลือกเพิ่มไปยังหน้าจอโฮม</p> : null;
+}
+
 /** เปิดจากลิงก์ชวนเพื่อน */
 const INVITE = new URLSearchParams(location.search).get('room');
 export function Home() {
-  const { solo } = useGame.getState(), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE ? 'online' : 'solo');
+  const { solo } = useGame.getState(), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
   useEffect(() => { void readSave().then(setSave); }, []);
   return <main className="home"><div className="art"><MiniMap pick={k} onPick={setK} /></div><div className="menu">
     <Kanok /><h1>{th.title}</h1><p className="lead">ปกครองหนึ่งในแปดอาณาจักรแห่งลุ่มเจ้าพระยา อิรวดี และโขง เลี้ยงทัพด้วยข้าว รักษาขวัญราษฎร และยกทัพให้ทันก่อนน้ำหลาก</p>
-    <div className="seg"><button aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>เล่นคนเดียว</button><button aria-pressed={mode === 'online'} onClick={() => setMode('online')}>เล่นกับเพื่อน</button></div>
+    <div className="seg"><button aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>เล่นคนเดียว</button><button aria-pressed={mode === 'online'} aria-haspopup={MULTIPLAYER ? undefined : 'dialog'} onClick={() => (MULTIPLAYER ? setMode('online') : setClosed(true))}>เล่นกับเพื่อน</button></div>
     {mode === 'solo' ? <>
       {save && <button className="resume" onClick={() => solo('load')}><b>เล่นต่อ</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}</span></button>}
       <h2>เลือกอาณาจักร</h2><Picker pick={k} onPick={setK} />
       <h2>ความเก่งของอีก 7 อาณาจักร</h2><div className="seg">{([['easy', 'ง่าย'], ['normal', 'ปานกลาง'], ['hard', 'ยาก']] as const).map(([d, l]) => <button key={d} aria-pressed={d === diff} onClick={() => setDiff(d)}>{l}</button>)}</div>
-      <button className="main big" onClick={() => solo({ kingdom: k, difficulty: diff })}>{save ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button></> : <Lobby k={k} setK={setK} />}
-    <p className="fine">{th.disclaimer}</p></div></main>;
+      <button className="main big" onClick={() => solo({ kingdom: k, difficulty: diff })}>{save ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button><Install /></> : <Lobby k={k} setK={setK} />}
+    <p className="fine">{th.disclaimer}</p></div><ClosedDialog open={closed} onClose={() => setClosed(false)} /></main>;
 }
 function Lobby({ k, setK }: { k: KingdomId; setK: (k: KingdomId) => void }) {
   const [name, setName] = useState(''), [ready, setReady] = useState(!!getToken()), [rooms, setRooms] = useState<RoomInfo[]>([]), [err, setErr] = useState(''), [speed, setSpeed] = useState(720), [copied, setCopied] = useState(''), online = useGame.getState().online;

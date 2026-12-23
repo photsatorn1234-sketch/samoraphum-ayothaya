@@ -29,3 +29,4 @@ function App() {
 }
 createRoot(document.getElementById('root')!).render(<App />);
 if (import.meta.env.DEV) (window as unknown as { game: unknown }).game = useGame;
+if (import.meta.env.PROD && 'serviceWorker' in navigator) addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
