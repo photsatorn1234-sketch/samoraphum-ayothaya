@@ -1,11 +1,11 @@
 /** โฮสต์จำลองในเบราว์เซอร์: ทำหน้าที่เดียวกับเซิร์ฟเวอร์ ส่งออกเฉพาะ PlayerView */
-import { DAY, advance, applyCommand, briefing, councilOrder, councilWeight, councilsFor, decisionCommands, loadMap, nameOf, newGame, personaPrompt, th, toGameDay, touch, viewFor, type Command, type Difficulty, type GameState, type KingdomId } from 'shared';
+import { DAY, advance, applyCommand, briefing, councilOrder, councilWeight, councilsFor, decisionCommands, loadMap, nameOf, newGame, personaPrompt, th, toGameDay, touch, viewFor, type Command, type Difficulty, type GameState, type KingdomId, type Pace } from 'shared';
 import mapJson from 'shared/maps/ayothaya-full.json';
 import type { BrainConfig, BrainProblem } from './brain-config.ts';
 import { clearSave, readSave, writeSave } from './save.ts';
 
 export type ToWorker =
-  | { t: 'new'; kingdom: KingdomId; difficulty: Difficulty; seed: number } | { t: 'load' }
+  | { t: 'new'; kingdom: KingdomId; difficulty: Difficulty; pace?: Pace; seed: number } | { t: 'load' }
   | { t: 'rate'; rate: number } | { t: 'cmd'; id: number; cmd: Command } | { t: 'save'; id: number } | { t: 'brain'; cfg?: BrainConfig };
 const map = loadMap(mapJson), ME = 'me';
 let state: GameState | undefined, rate = 0, base = 0, real = Date.now(), savedDay = 0;
@@ -86,7 +86,7 @@ const summon = (c: Command) => {
 setInterval(tick, 200);
 setInterval(convene, 500);
 onmessage = async ({ data }: MessageEvent<ToWorker>) => {
-  if (data.t === 'new') { state = newGame(map, data.seed, [{ id: ME, name: 'ผู้เล่น', kingdom: data.kingdom, control: 'human' }], data.difficulty); rebase(); await save(); post(); }
+  if (data.t === 'new') { state = newGame(map, data.seed, [{ id: ME, name: 'ผู้เล่น', kingdom: data.kingdom, control: 'human' }], data.difficulty, data.pace); rebase(); await save(); post(); }
   if (data.t === 'load') { state = (await readSave())?.state; rebase(); if (state) post(); else postMessage({ t: 'missing' }); }
   if (data.t === 'brain') { cfg = data.cfg; problem = undefined; blockedUntil = 0; urgent.clear(); if (cfg && cfg.spent >= cfg.cap) halt('cap'); tell(); }
   if (data.t === 'rate') { tick(); rate = data.rate; rebase(); postMessage({ t: 'clock', clock: clock() }); }

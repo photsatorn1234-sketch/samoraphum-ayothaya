@@ -11,6 +11,7 @@ import { addEffect, armiesAt, armiesOf, cancelEvent, fail, gain, nameOf, newId, 
 import type { MapIndex } from './map.ts';
 import { promote } from './leaders.ts';
 
+export const eventGaps = (s: GameState) => (s.pace ? B[s.pace].events : B.events);
 export type Outcome =
   | { k: 'stock'; r: ResourceKey; n: number } | { k: 'manpower'; n: number } | { k: 'pop'; pct: number }
   | { k: 'morale'; on: 'city' | 'all'; n: number } | { k: 'army'; n: number } | { k: 'troops'; unit: UnitKey; n: number }
@@ -118,7 +119,7 @@ export function outcomeText(o: Outcome): { text: string; good: boolean } {
 }
 function settle(sim: Sim, p: PlayerState, e: PendingEvent, i: number) {
   const done: Outcome[] = [];
-  delete p.event; p.nextEvent = toGameDay(sim.s.time) + B.events.gapMin + Math.floor(sim.rng() * (B.events.gapMax - B.events.gapMin + 1));
+  delete p.event; p.nextEvent = toGameDay(sim.s.time) + eventGaps(sim.s).gapMin + Math.floor(sim.rng() * (eventGaps(sim.s).gapMax - eventGaps(sim.s).gapMin + 1));
   tallyOf(p).events++;
   run(sim, p, e, choicesOf(e)[i], done);
   notify(sim.s, p.id, 'eventDone', { title: EVENT_TEXT[e.key].title, result: done.map((o) => outcomeText(o).text).join(' ') || 'ไม่มีอะไรเปลี่ยน' }, e.provinceId);
@@ -167,7 +168,7 @@ export function dailyEvents(sim: Sim) {
       if (gone) delete p.event; else if (s.time >= p.event.expiresAt) settle(sim, p, p.event, choicesOf(p.event).length - 1);
       continue;
     }
-    p.nextEvent ??= Math.max(B.events.firstDay, day + (day > 1 ? 1 : 0)) + Math.floor(sim.rng() * 2);
+    p.nextEvent ??= Math.max(eventGaps(s).firstDay, day + (day > 1 ? 1 : 0)) + Math.floor(sim.rng() * 2);
     if (day < p.nextEvent) continue;
     const e = rollEvent(sim, p);
     if (!e) continue;

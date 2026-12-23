@@ -1,6 +1,6 @@
 /** เนื้อหาบทสอนและคำแนะนำตามเหตุการณ์ คำนวณจากสิ่งที่ผู้เล่นมองเห็นเท่านั้น ตัวเลขดึงจาก balance */
 import {
-  B, KINGDOMS, armiesAt, armiesOf, armyPower, availableResearch, canBuild, canRecruit, computeDailyIncome, findPath, forecastAttack, hasPort, isCaptured, isFlooded, landCount, nameOf, overawes, pointsToWin, provincesOf, rebellionChance,
+  B, KINGDOMS, armiesAt, armiesOf, armyPower, availableResearch, canBuild, canRecruit, computeDailyIncome, findPath, forecastAttack, hasPort, isCaptured, isFlooded, landCount, lastDay, nameOf, overawes, paced, pointsToWin, provincesOf, rebellionChance,
   researchCost, season, siteBlock, stockCap, th, toGameDay, unitCount, warsOf, type Army, type BuildingKey, type Forecast, type ForecastNote, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey,
 } from 'shared';
 import { map, useGame } from './store.ts';
@@ -53,7 +53,7 @@ const taken = (g: G) => g.own.filter((p) => isCaptured(map, g.v, p));
 const nav = (k: string) => [`nav-${k}`, 'menu'];
 export const LESSONS: Lesson[] = [
   { id: 'goal', title: () => 'เป้าหมายของคุณ', ok: 'เข้าใจแล้ว', spots: () => ['points'],
-    why: (g) => `ยึดเมืองเพื่อเก็บคะแนนอำนาจ ตอนนี้มี ${g.me.points} ต้องได้ ${pointsToWin(map, g.day)} จึงครองแผ่นดิน หรือมีคะแนนนำเมื่อจบวันที่ ${B.victory.lastDay} เวลาหยุดอยู่ ค่อย ๆ อ่านได้` },
+    why: (g) => `ยึดเมืองเพื่อเก็บคะแนนอำนาจ ตอนนี้มี ${g.me.points} ต้องได้ ${pointsToWin(map, g.day, g.v.pace)} จึงครองแผ่นดิน หรือมีคะแนนนำเมื่อจบวันที่ ${lastDay(g.v.pace)} เวลาหยุดอยู่ ค่อย ๆ อ่านได้` },
   { id: 'city', title: (g) => `แตะ${name(g.me.capital)} เมืองหลวงของคุณ`, done: (g) => g.s.province === g.me.capital, city: (g) => g.me.capital, go: (g) => ['พาไปดู', () => useGame.getState().look(g.me.capital)],
     why: () => 'แตะเมืองไหนก็ได้เพื่อดูข้อมูล เมืองที่เป็นของคุณจะมีแท็บก่อสร้างและเกณฑ์ทัพ' },
   { id: 'build', title: (g) => { const b = buildPick(g, ['dike', 'market', 'temple']); return b ? `สร้าง${th.building[b.k]}ที่${name(b.id)}` : 'สั่งก่อสร้างในเมืองของคุณ'; },
@@ -85,7 +85,7 @@ export const LESSONS: Lesson[] = [
   { id: 'morale', title: (g) => `ดูขวัญเมืองที่เพิ่งยึด${taken(g)[0] ? ` แตะ${name(taken(g)[0].id)}` : ''}`, done: (g) => !!g.s.province && taken(g).some((p) => p.id === g.s.province), city: (g) => taken(g)[0]?.id, go: (g) => { const p = taken(g)[0]; return p && ['พาไปดู', () => show(p.id)]; },
     why: () => `เมืองที่ยึดมาเริ่มด้วยขวัญต่ำ ถ้าต่ำกว่า ${B.morale.rebelBelow} อาจเกิดกบฏ ทิ้งทัพเล็กไว้เฝ้าและสร้างวัด ขวัญยิ่งสูงผลผลิตยิ่งมาก` },
   { id: 'talk', title: () => 'เปิดหน้าการทูต', done: (g) => g.s.panel === 'diplomacy', spots: () => nav('diplomacy'), go: () => ['เปิดการทูต', () => useGame.getState().open('diplomacy')],
-    why: () => `เพื่อนบ้านพักรบกับคุณถึงราววันที่ ${B.diplomacy.startTruce} หลังจากนั้นอาจบุก ผูกมิตรไว้ก่อน เช่น ขอผ่านแดน แบ่งปันข่าว หรือชวนเข้าสหพันธมิตร อย่ารบหลายศึกพร้อมกัน` },
+    why: (g) => `เพื่อนบ้านพักรบกับคุณถึงราววันที่ ${paced(B.diplomacy.startTruce, g.v.pace)} หลังจากนั้นอาจบุก ผูกมิตรไว้ก่อน เช่น ขอผ่านแดน แบ่งปันข่าว หรือชวนเข้าสหพันธมิตร อย่ารบหลายศึกพร้อมกัน` },
   { id: 'end', title: () => 'พร้อมปกครองเองแล้ว', ok: 'เริ่มครองแผ่นดิน', go: () => ['เปิดคู่มือ', () => { const s = useGame.getState(); if (s.panel !== 'guide') s.open('guide'); }],
     why: () => 'วงจรหลักคือ ทำกิน เกณฑ์ทัพ ยึดเมือง ดูแลขวัญ จากนี้ผมจะเตือนเฉพาะเมื่อมีเรื่อง และเปิดคู่มือได้เสมอที่ปุ่มเครื่องหมายคำถามด้านบน' },
 ];
@@ -121,7 +121,7 @@ const TIPS: [string, Maker][] = [
   ['trade', (g) => (g.day >= 3 && (g.me.stock.forestGoods > 250 || g.own.some((p) => hasPort(g.v, map, p.id)))) && { title: 'เปลี่ยนของเหลือเป็นเงิน', text: `ของป่า ${Math.round(g.me.stock.forestGoods)} หน่วยขายพ่อค้าต่างชาติได้ราคาดี ถ้ามีท่าค้าชายฝั่งหรือขนอนก็ขายที่ท่าได้ทันที ไม่มีท่าก็ตั้งขายในตลาดกลางได้`, go: ['ไปค้าขาย', () => useGame.getState().open('trade')], topic: 'trade' }],
   ['spy', (g) => g.day >= 6 && g.me.stock.coin > B.spy.cost * 2 && !Object.values(g.v.spies).some((x) => x.owner === g.v.me) && { title: 'ลองใช้จารชน', text: `จ้างคนละ ${B.spy.cost} เงิน ส่งไปสืบข่าวก่อนบุกจะเห็นกำลังจริงในเมือง ทำให้คำนวณโอกาสชนะแม่นขึ้น หรือใช้ก่อกวนข้าศึกก็ได้`, go: ['เปิดจารชน', () => useGame.getState().open('spies')], topic: 'spy' }],
   ['navy', (g) => { const p = g.day >= 9 && !g.own.some((x) => (x.buildings.shipyard ?? 0) > 0) && g.own.find((x) => canBuild(g.v, map, g.v.me, x.id, 'shipyard').ok); return !!p && { title: 'ยังไม่มีอู่เรือ', text: 'เรือขนทหารข้ามน้ำ เร็วกว่าเดินบก และกันข้าศึกปิดปากน้ำ อู่ระดับ 1 ต่อเรือแซได้ ระดับ 2 พร้อมตำราเรือกราบจึงออกทะเลรบได้', go: [`สร้างที่${name(p.id)}`, () => show(p.id, 'build')], topic: 'navy' }; }],
-  ['rival', (g) => { const need = pointsToWin(map, g.day), r = Object.values(g.v.players).filter((p) => p.id !== g.v.me && p.eliminatedAt === undefined).sort((a, b) => b.points - a.points)[0]; return !!r && r.points >= need * 0.75 && { title: g.me.points >= need * 0.75 ? 'ใกล้ถึงเส้นชัยกันแล้ว' : `${nameOf(g.v, r.id)}ใกล้ครองแผ่นดิน`, text: `${nameOf(g.v, r.id)}มี ${r.points} จาก ${need} คะแนน คุณมี ${g.me.points} ตีเมืองคะแนนสูงของเขา ชวนอาณาจักรอื่นรุม หรือเข้าสหพันธมิตรเพื่อชนะร่วมกัน`, go: ['ดูอันดับ', () => useGame.getState().open('rank')], topic: 'goal', again: 8 }; }],
+  ['rival', (g) => { const need = pointsToWin(map, g.day, g.v.pace), r = Object.values(g.v.players).filter((p) => p.id !== g.v.me && p.eliminatedAt === undefined).sort((a, b) => b.points - a.points)[0]; return !!r && r.points >= need * 0.75 && { title: g.me.points >= need * 0.75 ? 'ใกล้ถึงเส้นชัยกันแล้ว' : `${nameOf(g.v, r.id)}ใกล้ครองแผ่นดิน`, text: `${nameOf(g.v, r.id)}มี ${r.points} จาก ${need} คะแนน คุณมี ${g.me.points} ตีเมืองคะแนนสูงของเขา ชวนอาณาจักรอื่นรุม หรือเข้าสหพันธมิตรเพื่อชนะร่วมกัน`, go: ['ดูอันดับ', () => useGame.getState().open('rank')], topic: 'goal', again: 8 }; }],
 ];
 /** คำแนะนำที่สำคัญที่สุดตอนนี้ */
 export function nextTip(g: G, onlyUrgent: boolean): Tip | undefined {

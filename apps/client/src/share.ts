@@ -8,7 +8,7 @@ const W = 1080, H = 1350, GOLD = '#f6d26b', IVORY = '#f7ebd0', MUTE = '#d0b299',
 const LEVEL = { easy: 'ง่าย', normal: 'ปานกลาง', hard: 'ยาก' } as const, METAL = { 1: '#c98654', 2: '#dfe3e6', 3: GOLD } as const;
 export function headline(v: PlayerView) {
   const me = v.players[v.me], k = th.kingdom[me.kingdom], won = v.result?.winners.includes(v.me), place = ranking(v).findIndex((r) => r.player === v.me) + 1, day = v.result?.day ?? toGameDay(me.eliminatedAt ?? v.time);
-  return { won: !!won, title: won ? `${k}ครองแผ่นดิน` : me.eliminatedAt !== undefined ? `${k}สิ้นอำนาจ` : `${k}จบอันดับที่ ${place}`, day, sub: `${won ? 'ชนะใน' : 'ยืนหยัดได้'} ${day} วัน ระดับ${LEVEL[v.startedDifficulty]}` };
+  return { won: !!won, title: won ? `${k}ครองแผ่นดิน` : me.eliminatedAt !== undefined ? `${k}สิ้นอำนาจ` : `${k}จบอันดับที่ ${place}`, day, sub: `${won ? 'ชนะใน' : 'ยืนหยัดได้'} ${day} วัน ระดับ${LEVEL[v.startedDifficulty]}${v.pace ? ' รอบสั้น' : ''}` };
 }
 export const caption = (v: PlayerView) => { const h = headline(v); return `${h.title} ใน ${h.day} วัน เล่นสมรภูมิอโยธยาได้ฟรีที่`; };
 export const newMedals = (m: Medals, since: number) => FEATS.filter((f) => m[f.id] && m[f.id].at >= since).sort((a, b) => b.tier - a.tier);

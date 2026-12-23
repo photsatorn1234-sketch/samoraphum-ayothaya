@@ -95,7 +95,7 @@ export type ResearchKey =
 export type ModTarget =
   | `production.${ResourceKey}` | 'manpower' | 'armyMorale.max' | 'cost.general' | 'cost.raftBoat' | 'cost.spy'
   | 'speed.boat' | 'walls.effect' | 'foreign.price' | 'occupied.output' | 'rebellion' | 'vassal.max'
-  | 'buildTime.temple' | 'combat.mountain';
+  | 'buildTime.temple' | 'combat.mountain' | 'combat.coast';
 export type Effect =
   | { kind: 'mult'; target: ModTarget; value: number }
   | { kind: 'add'; target: ModTarget; value: number }
@@ -167,6 +167,8 @@ export type PendingEvent = { id: string; key: string; at: GameTime; expiresAt: G
 /** สถิติของรอบนี้ ใช้กับเหรียญและรูปสรุป */
 export type Tally = { won: number; lost: number; sea: number; taken: number; citiesLost: number; felled: number; events: number; best?: { name: string; level: number; wins: number } };
 export type Difficulty = 'easy' | 'normal' | 'hard';
+/** จังหวะของรอบ ไม่มีค่า = รอบเต็ม */
+export type Pace = 'short';
 export type WarPlan = { stance: 'attack' | 'defend' | 'balanced'; targets: ProvinceId[]; hold: ProvinceId[]; note: string; until: GameTime };
 export type PlayerState = {
   id: PlayerId; name: string; kingdom: KingdomId; control: 'human' | 'ai' | 'ai-defend'; difficulty: Difficulty;
@@ -186,7 +188,7 @@ export type RoundResult = {
 };
 
 export type GameState = {
-  mapId: string; time: GameTime; rng: number; nextId: number; startedDifficulty: Difficulty;
+  mapId: string; time: GameTime; rng: number; nextId: number; startedDifficulty: Difficulty; pace?: Pace;
   players: Record<PlayerId, PlayerState>; provinces: Record<ProvinceId, ProvinceState>; armies: Record<ArmyId, Army>;
   events: ScheduledEvent[]; relations: Record<string, RelationRecord>; proposals: Record<string, Proposal>;
   coalitions: Record<string, Coalition>; market: Record<string, MarketOrder>; trades: MarketTrade[];

@@ -1,4 +1,4 @@
-/** รัน AI 8 ตัวเต็มรอบ: pnpm sim:round [จำนวนรอบ] [seed เริ่ม] */
+/** รัน AI 8 ตัวเต็มรอบ: pnpm sim:round [จำนวนรอบ] [seed เริ่ม] [short] */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { DAY, boatsOf, advance, loadMap, newGame, th, toGameDay, type BuildingKey, type UnitKey } from 'shared';
 const map = loadMap(JSON.parse(readFileSync(new URL('../packages/shared/src/maps/ayothaya-full.json', import.meta.url), 'utf8')));
@@ -6,7 +6,7 @@ const rounds = Number(process.argv[2] ?? 20), seed0 = Number(process.argv[3] ?? 
 const sea = { ศึกทางน้ำ: 0, ปิดปากน้ำ: 0, ยึดทางน้ำ: 0 }, built: Record<string, number> = {};
 const wins: Record<string, number> = {}, days: number[] = [], units: Partial<Record<UnitKey, number>> = {}, rows: string[] = ['seed,winner,reason,day,top,captures,longestDeficitHours'];
 for (let i = 0; i < rounds; i++) {
-  let s = newGame(map, seed0 + i, []), captures = 0, worst = 0;
+  let s = newGame(map, seed0 + i, [], 'normal', process.argv[4] === 'short' ? 'short' : undefined), captures = 0, worst = 0;
   const t0 = performance.now(), seen = new Set<string>();
   while (!s.result && toGameDay(s.time) <= 62) {
     s = advance(s, map, s.time + DAY, (e, x) => { if (e.type === 'capture' && x.provinces[e.ref].occupiedSince === x.time && Object.values(x.armies).some((a) => a.at === e.ref && !a.leg && a.owner === x.provinces[e.ref].owner && boatsOf(a).length)) sea.ยึดทางน้ำ++; if (e.type === 'hour') for (const p of Object.values(x.players)) worst = Math.max(worst, ...Object.values(p.deficitHours).map(Number), 0); });

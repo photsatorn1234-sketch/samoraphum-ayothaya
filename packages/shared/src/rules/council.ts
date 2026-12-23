@@ -12,7 +12,7 @@ import { canAttackProvince, getRelation, hostileAt, sameCoalition, status, warsO
 import { computeDailyIncome } from './economy.ts';
 import type { MapIndex } from './map.ts';
 import { armyPower, unitCount } from './power.ts';
-import { pointsToWin } from './victory.ts';
+import { lastDay, paced, pointsToWin } from './victory.ts';
 
 /** ตัวละครสมมุติ ไม่ใช่กษัตริย์องค์ใดในประวัติศาสตร์ */
 export const PERSONA: Record<KingdomId, string> = {
@@ -64,7 +64,7 @@ export const decisionJsonSchema = obj({
 
 export const personaPrompt = (v: PlayerView) => `คุณคือกษัตริย์แห่ง${nameOf(v, v.me)}\nนิสัย: ${PERSONA[v.players[v.me].kingdom]}`;
 /** วันที่ AI เริ่มประกาศสงครามกับอาณาจักรอื่นได้ ใช้เกณฑ์เดียวกับ AI แบบกฎ */
-export const graceDay = (v: PlayerView) => B.ai.grace[v.players[v.me].difficulty];
+export const graceDay = (v: PlayerView) => paced(B.ai.grace[v.players[v.me].difficulty], v.pace);
 
 /** สรุปสถานการณ์เท่าที่อาณาจักรนี้เห็น */
 export function briefing(v: PlayerView, m: MapIndex, failed: string[] = []): string {
@@ -82,8 +82,8 @@ export function briefing(v: PlayerView, m: MapIndex, failed: string[] = []): str
   const news = v.news.slice(-4).flatMap((x) => x.items.map((i) => `วันที่ ${x.day}: ${fill(th.news[i.kind] ?? '', i.params)}`)).filter((x) => !x.endsWith(': ')).slice(-14);
   const offers = Object.values(v.proposals), extra = (p: (typeof offers)[number]) => (p.terms.provinceId ? ` ${m.byId[p.terms.provinceId].name}` : '');
   const list = (title: string, rows: string[]) => (rows.length ? `\n${title}\n${rows.map((x) => `- ${x}`).join('\n')}\n` : '');
-  return `วันที่ ${day} จาก ${B.victory.lastDay} ${th.season[season(day)]}${day < graceDay(v) ? ` (ยังประกาศสงครามกับอาณาจักรอื่นไม่ได้จนถึงวันที่ ${graceDay(v)})` : ''}
-เรา: ${who(pid)} ${own.length} เมือง ${n(me.points)} คะแนน เมืองหลวง ${city(me.capital)} กำลังทัพรวม ${mass(armies.filter((a) => a.owner === pid))} ชนะเมื่อถึง ${pointsToWin(m, day)} คะแนน (ลดลงทุกวันหลังวันที่ ${B.victory.easeFrom})
+  return `วันที่ ${day} จาก ${lastDay(v.pace)} ${th.season[season(day)]}${day < graceDay(v) ? ` (ยังประกาศสงครามกับอาณาจักรอื่นไม่ได้จนถึงวันที่ ${graceDay(v)})` : ''}
+เรา: ${who(pid)} ${own.length} เมือง ${n(me.points)} คะแนน เมืองหลวง ${city(me.capital)} กำลังทัพรวม ${mass(armies.filter((a) => a.owner === pid))} ชนะเมื่อถึง ${pointsToWin(m, day, v.pace)} คะแนน (ลดลงทุกวันหลังวันที่ ${paced(B.victory.easeFrom, v.pace)})
 ทัพเรือ: เรา ${ships} ลำ${shutIn.length ? ` เมืองที่ถูกปิดปากน้ำ: ${shutIn.join(', ')}` : ''}
 คลัง: ${RESOURCE_KEYS.map((k) => `${th.resource[k]} ${n(me.stock[k])} (${inc.net[k] >= 0 ? '+' : ''}${n(inc.net[k])}/วัน)`).join(', ')}
 แผนเดิม: ${me.plan ? `${me.plan.stance} ตี ${me.plan.targets.map(city).join(' ') || '-'} เฝ้า ${me.plan.hold.map(city).join(' ') || '-'} บันทึก: ${me.plan.note || '-'}` : 'ยังไม่มี'}

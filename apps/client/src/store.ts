@@ -1,4 +1,4 @@
-import { fill, loadMap, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type PlayerView } from 'shared';
+import { fill, loadMap, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type Pace, type PlayerView } from 'shared';
 import mapJson from 'shared/maps/ayothaya-full.json';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
@@ -40,7 +40,7 @@ type S = {
   /** เหตุการณ์ที่ย่อไว้ก่อน */ later?: string; /** เวลาจริงที่เริ่มหรือกลับมาเล่นรอบนี้ */ began: number; rankTab: 'rank' | 'feats'; medals: Medals; award: (ids: string[]) => void;
   provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
-  solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
+  solo: (o: { kingdom: KingdomId; difficulty: Difficulty; pace?: Pace } | 'load') => void; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string, tab?: ProvinceTab) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
   look: (id: string) => void; toast: (t: Omit<Toast, 'id'>) => void; drop: (id: string) => void; set: (p: Partial<S>) => void;

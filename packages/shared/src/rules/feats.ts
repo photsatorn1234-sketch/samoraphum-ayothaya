@@ -6,7 +6,7 @@ import { armiesOf, isCaptured, provincesOf } from './core.ts';
 import type { MapIndex } from './map.ts';
 import { leaderLevel } from './leaders.ts';
 
-export type Feat = { id: string; tier: 1 | 2 | 3; /** ทำได้เฉพาะอาณาจักรนี้ */ kingdom?: KingdomId; /** วัดตอนจบรอบ */ end?: boolean; progress: (v: PlayerView, m: MapIndex) => [number, number] };
+export type Feat = { id: string; tier: 1 | 2 | 3; /** ทำได้เฉพาะอาณาจักรนี้ */ kingdom?: KingdomId; /** วัดตอนจบรอบ */ end?: boolean; /** ได้เฉพาะรอบเต็ม */ full?: boolean; progress: (v: PlayerView, m: MapIndex) => [number, number] };
 const flag = (x: unknown): [number, number] => [x ? 1 : 0, 1];
 const won = (v: PlayerView) => !!v.result?.winners.includes(v.me), me = (v: PlayerView) => v.players[v.me], own = (v: PlayerView) => provincesOf(v, v.me);
 const units = (v: PlayerView, ...k: UnitKey[]) => armiesOf(v, v.me).reduce((n, a) => n + a.groups.reduce((x, g) => x + (k.includes(g.key) ? g.count : 0), 0), 0);
@@ -35,11 +35,12 @@ export const FEATS: Feat[] = [
   { id: 'empire', tier: 2, progress: (v) => [own(v).length, 25] },
   { id: 'scholar', tier: 2, progress: (v) => [Math.max(0, ...me(v).research.map((k) => RESEARCH[k].tier)), 4] },
   { id: 'veteran', tier: 2, progress: (v) => [me(v).tally?.won ?? 0, 30] },
-  { id: 'survivor', tier: 1, end: true, progress: (v) => [me(v).eliminatedAt === undefined ? Math.min(toGameDay(v.time), v.result ? 30 : 29) : 0, 30] },
-  { id: 'swift', tier: 3, end: true, progress: (v) => flag(won(v) && v.result!.day <= 35) },
+  { id: 'survivor', tier: 1, end: true, full: true, progress: (v) => [me(v).eliminatedAt === undefined ? Math.min(toGameDay(v.time), v.result ? 30 : 29) : 0, 30] },
+  { id: 'swift', tier: 3, end: true, full: true, progress: (v) => flag(won(v) && v.result!.day <= 35) },
   { id: 'untouched', tier: 3, end: true, progress: (v) => flag(won(v) && !(me(v).tally?.citiesLost ?? 0) && !!me(v).tally) },
   { id: 'allies', tier: 2, end: true, progress: (v) => flag(won(v) && v.result!.reason === 'coalition') },
   { id: 'winNormal', tier: 2, end: true, progress: (v) => flag(won(v) && v.startedDifficulty !== 'easy') },
+  { id: 'winShort', tier: 1, end: true, progress: (v) => flag(won(v) && v.pace === 'short') },
   { id: 'winHard', tier: 3, end: true, progress: (v) => flag(won(v) && v.startedDifficulty === 'hard') },
 ];
-export const featDone = (f: Feat, v: PlayerView, m: MapIndex) => { if (f.kingdom && f.kingdom !== me(v).kingdom) return false; const [a, b] = f.progress(v, m); return a >= b; };
+export const featDone = (f: Feat, v: PlayerView, m: MapIndex) => { if (f.kingdom && f.kingdom !== me(v).kingdom) return false; if (f.full && v.pace) return false; const [a, b] = f.progress(v, m); return a >= b; };

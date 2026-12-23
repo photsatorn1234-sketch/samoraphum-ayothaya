@@ -51,7 +51,7 @@ export function viewFor(s: GameState, m: MapIndex, pid: PlayerId): PlayerView {
   const me = s.players[pid], players: PlayerView['players'] = {};
   for (const p of Object.values(s.players)) players[p.id] = p.id === pid ? p : publicPlayer(p);
   return {
-    me: pid, visible: [...full], mapId: s.mapId, time: s.time, rng: 0, nextId: 0, startedDifficulty: s.startedDifficulty, players, provinces, armies, events: [],
+    me: pid, visible: [...full], mapId: s.mapId, time: s.time, rng: 0, nextId: 0, startedDifficulty: s.startedDifficulty, ...(s.pace && { pace: s.pace }), players, provinces, armies, events: [],
     relations: s.relations, proposals: pick(s.proposals, (p) => p.to === pid || p.from === pid), coalitions: s.coalitions, market: s.market, trades: s.trades, ports: s.ports,
     spies: pick(s.spies, (x) => x.owner === pid),
     effects: pick(s.effects, (e) => (e.kind === 'scout' ? e.playerId === pid : e.playerId === pid || (!!e.provinceId && s.provinces[e.provinceId].owner === pid))),

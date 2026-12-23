@@ -2,6 +2,7 @@ import { B, RESEARCH } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { HOUR, toGameDay } from '../time.ts';
 import type { GameState, PlayerId, ResearchKey } from '../types/index.ts';
+import { paced } from './victory.ts';
 import { fail, notify, ok, provincesOf, schedule, type Result, type Sim } from './core.ts';
 
 const R = B.research;
@@ -11,7 +12,8 @@ export const researchHours = (s: GameState, pid: PlayerId, k: ResearchKey) =>
 export function canResearch(s: GameState, pid: PlayerId, k: ResearchKey): Result {
   const p = s.players[pid], d = RESEARCH[k];
   if (p.research.includes(k)) return fail(th.err.done);
-  if (toGameDay(s.time) < d.unlockDay) return fail(`${th.err.researchLocked} (วันที่ ${d.unlockDay})`);
+  const from = paced(d.unlockDay, s.pace);
+  if (toGameDay(s.time) < from) return fail(`${th.err.researchLocked} (วันที่ ${from})`);
   if (d.tier > 1 && !p.research.some((x) => RESEARCH[x].branch === d.branch && RESEARCH[x].tier === d.tier - 1)) return fail(th.err.researchPrev);
   if (p.researching) return fail(th.err.researchBusy);
   if (p.stock.coin < researchCost(k)) return fail(`${th.err.cost}: ขาด เงิน ${Math.ceil(researchCost(k) - p.stock.coin)}`);

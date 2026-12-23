@@ -23,9 +23,11 @@ export function battleCtx(s: GameState, m: MapIndex, prov: ProvinceId, defender:
     wallLevel: holds ? (p.owner ? level(s, p, 'walls') : p.buildings.walls ?? 0) : 0, wallEffect: getModifier(s, p.owner, 'walls.effect').mult,
   };
 }
+/** อาณาจักรที่ชำนาญภูเขาหรือชายฝั่ง */
+const homeGround = (s: GameState, m: MapIndex, owner: string, prov: string) => { const t = m.byId[prov].terrain; return t === 'mountain' || t === 'coast' ? getModifier(s, owner, `combat.${t}`).mult : 1; };
 export const fighter = (s: GameState, m: MapIndex, a: Army, prov: ProvinceId): Fighter => ({
   army: a, noPowder: isPlayer(s, a.owner) && !!s.players[a.owner].deficitHours.gunpowder,
-  mult: (a.groups.some((g) => g.key === 'general') ? 1 + B.army.generalBonus + leaderBonus(s, m, a, prov) : 1) * (m.byId[prov].terrain === 'mountain' ? getModifier(s, a.owner, 'combat.mountain').mult : 1),
+  mult: (a.groups.some((g) => g.key === 'general') ? 1 + B.army.generalBonus + leaderBonus(s, m, a, prov) : 1) * homeGround(s, m, a.owner, prov),
 });
 
 /** แบ่งฝ่ายในจังหวัด: เจ้าเมือง (หรือผู้มาก่อน) เป็นฝ่ายรับ */

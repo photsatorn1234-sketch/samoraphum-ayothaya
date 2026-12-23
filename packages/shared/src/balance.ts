@@ -60,11 +60,11 @@ export const KINGDOMS: Record<KingdomId, { effects: Effect[]; color: string; sta
   ayu: { effects: [m('production.coin', 1.15), m('production.rice', 1.05)], color: '#b3352b', startBuildings: { walls: 3 } },
   hon: { effects: [m('production.rice', 1.3), m('production.coin', 1.15), m('manpower', 1.15)], color: '#c98a1d', startBuildings: { shipyard: 1 } },
   ava: { effects: [m('production.iron', 1.2), m('combat.mountain', 1.15)], color: '#6d3f86' },
-  lan: { effects: [m('production.rice', 1.75), m('production.coin', 1.55), m('combat.mountain', 1.15), m('buildTime.temple', 0.75)], color: '#2f7d5b', startBuildings: { walls: 3 }, startUnits: { warElephant: 1, archer: 2 } },
+  lan: { effects: [m('production.rice', 1.75), m('production.coin', 1.55), m('combat.mountain', 1.15), m('buildTime.temple', 0.75)], color: '#2f7d5b', startBuildings: { walls: 3 }, startUnits: { warElephant: 2, archer: 4, swordsman: 2 } },
   lxg: { effects: [m('production.elephant', 1.25), m('production.coin', 1.05)], color: '#2d68a8' },
   kam: { effects: [m('production.coin', 0.85), m('speed.boat', 1.1), m('cost.raftBoat', 0.8)], color: '#a8552a' },
-  nst: { effects: [m('production.rice', 1.2), m('buildTime.temple', 0.7)], color: '#1f8a94', startBuildings: { market: 1 } },
-  pat: { effects: [m('foreign.price', 1.15), m('production.coin', 1.4), m('production.rice', 1.45), m('manpower', 1.2)], color: '#8c2f5c', startBuildings: { market: 1, walls: 3, shipyard: 2 }, startResearch: ['galley'], startUnits: { warGalley: 3, swordsman: 4, archer: 3 } },
+  nst: { effects: [m('production.rice', 1.2), m('buildTime.temple', 0.7)], color: '#1f8a94', startBuildings: { market: 1, shipyard: 2 }, startResearch: ['galley'] },
+  pat: { effects: [m('foreign.price', 1.15), m('production.coin', 1.4), m('production.rice', 2), m('manpower', 1.2), m('combat.coast', 1.2)], color: '#8c2f5c', startBuildings: { market: 1, walls: 3, shipyard: 2 }, startResearch: ['galley'], startUnits: { warGalley: 3, swordsman: 6, archer: 5 } },
 };
 
 const r = (key: ResearchKey, branch: ResearchBranch, tier: 1 | 2 | 3 | 4, effects: Effect[]): ResearchDef =>
@@ -148,6 +148,9 @@ export const B = {
     burn: 0.2, burnMorale: 10, granaryGuard: 0.2, incite: 15, demoralize: 20 },
   /** หลังวันที่ easeFrom เกณฑ์ชนะลดลงวันละ easePerDay จนถึง floor รอบจึงจบก่อนวันสุดท้ายเมื่อมีผู้นำชัด */
   victory: { solo: 0.5, coalition: 0.65, easeFrom: 18, easePerDay: 0.0145, floor: 0.14, lastDay: 60, absentDays: 3 },
+  /** รอบสั้น: tempo ย่นกำหนดเวลาทุกอย่างของรอบ (วันจบ พักรบ ตำรา ความใจร้อนของ AI) | stock, manpower: ส่วนที่เพิ่มจากปกติ | army: กองเสริมในเมืองหลวง
+   *  boost: ตัวคูณของทุนเสริมต่ออาณาจักร รอบสั้นวัดกันที่ช่วงแรก คนที่มีเมืองอิสระรอบตัวมากจึงได้น้อย */
+  short: { tempo: 2.5, floor: 0.125, stock: 0.8, manpower: 0.6, boost: { ayu: 0.3, hon: 1.6, ava: 1.5, lan: 1.9, lxg: 0.5, kam: 0.4, nst: 2.4, pat: 0.2 } as Record<KingdomId, number>, army: { levy: 5, swordsman: 3, archer: 3 } as Partial<Record<UnitKey, number>>, events: { firstDay: 2, gapMin: 2, gapMax: 3 } },
   fog: { cavalrySight: 2, armySight: 1, approx: [6, 15] },
   ai: { thinkHours: { easy: 6, normal: 3, hard: 2 } as Record<Difficulty, number>, risk: { easy: 1.7, normal: 1.35, hard: 1.2 } as Record<Difficulty, number>, reserveDays: 3, grace: { easy: 12, normal: 8, hard: 6 } as Record<Difficulty, number>, planDays: 6 },
 };

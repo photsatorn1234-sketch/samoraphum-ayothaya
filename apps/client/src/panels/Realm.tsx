@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  B, KINGDOMS, MISSIONS, PORTS, RESEARCH, RESOURCE_KEYS, averagePrice, canResearch, cargoCap, fill, getRelation, hasFeature, hasPort, pointsToWin, missionChance, nameOf, provincesOf, quoteAtPort, quoteForeign, ranking,
+  B, KINGDOMS, MISSIONS, PORTS, RESEARCH, RESOURCE_KEYS, averagePrice, canResearch, cargoCap, fill, getRelation, hasFeature, hasPort, lastDay, paced, pointsToWin, missionChance, nameOf, provincesOf, quoteAtPort, quoteForeign, ranking,
   researchCost, researchHours, spyCost, spyTravelMinutes, th, toGameDay, warsOf, sameCoalition, sideNames, type BattleSide, type Cost, type MissionKind, type PlayerId, type PortId, type ProposalKind, type ResearchBranch, type ResearchKey, type ResourceKey, type UnitKey,
 } from 'shared';
 import { Res } from '../icons.tsx';
@@ -130,8 +130,8 @@ function Chat() {
 }
 
 export function RankPanel() {
-  const tab = useGame((s) => s.rankTab), now = useNow(), day = toGameDay(now), need = pointsToWin(map, day), next = pointsToWin(map, day + 1);
-  return <Panel title="อันดับอำนาจ" sub={`ชนะเมื่อถึง ${need} คะแนน หรือนำอยู่เมื่อจบวันที่ ${B.victory.lastDay}`} onClose={close}><Tabs value={tab} onChange={(rankTab) => useGame.getState().set({ rankTab })} items={[['rank', 'อันดับ'], ['feats', 'ภารกิจและเหรียญ']]} />{tab === 'feats' ? <Feats /> : <><p className="tip">{next < need ? `ยิ่งนานยิ่งชนะง่ายขึ้น พรุ่งนี้ใช้ ${next} คะแนน` : day < B.victory.easeFrom ? `หลังวันที่ ${B.victory.easeFrom} คะแนนที่ต้องใช้จะลดลงทุกวัน` : 'คะแนนที่ต้องใช้ลดถึงขั้นต่ำแล้ว'}</p><Ranking need={need} /></>}</Panel>;
+  const tab = useGame((s) => s.rankTab), pace = useView().pace, now = useNow(), day = toGameDay(now), need = pointsToWin(map, day, pace), next = pointsToWin(map, day + 1, pace);
+  return <Panel title="อันดับอำนาจ" sub={`ชนะเมื่อถึง ${need} คะแนน หรือนำอยู่เมื่อจบวันที่ ${lastDay(pace)}`} onClose={close}><Tabs value={tab} onChange={(rankTab) => useGame.getState().set({ rankTab })} items={[['rank', 'อันดับ'], ['feats', 'ภารกิจและเหรียญ']]} />{tab === 'feats' ? <Feats /> : <><p className="tip">{next < need ? `ยิ่งนานยิ่งชนะง่ายขึ้น พรุ่งนี้ใช้ ${next} คะแนน` : day < paced(B.victory.easeFrom, pace) ? `หลังวันที่ ${paced(B.victory.easeFrom, pace)} คะแนนที่ต้องใช้จะลดลงทุกวัน` : 'คะแนนที่ต้องใช้ลดถึงขั้นต่ำแล้ว'}</p><Ranking need={need} /></>}</Panel>;
 }
 export function Ranking({ need }: { need: number }) {
   const v = useView();

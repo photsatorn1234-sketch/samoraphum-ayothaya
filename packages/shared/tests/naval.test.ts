@@ -54,7 +54,7 @@ describe('การรบทางน้ำ', () => {
 describe('สมดุลของรอบ', () => {
   const full = g.loadMap(JSON.parse(readFileSync(new URL('../src/maps/ayothaya-full.json', import.meta.url), 'utf8')) as g.MapDef);
   it('คะแนนที่ต้องใช้ชนะเริ่มที่ครึ่งแผ่นดิน แล้วลดลงถึงขั้นต่ำ', () => {
-    const t = g.mapPoints(full), at = [1, 18, 25, 40, 60].map((d) => g.pointsToWin(full, d));
+    const t = g.mapPoints(full), at = [1, 18, 25, 40, 60].map((d) => g.pointsToWin(full, d, undefined));
     expect(at[0]).toBe(Math.ceil(t / 2)); expect(at[1]).toBe(at[0]); expect(at[2]).toBeLessThan(at[1]); expect(at[3]).toBeLessThan(at[2]); expect(at[4]).toBe(Math.ceil(t * g.B.victory.floor));
   });
   it('อาณาจักรที่ชายแดนติดกันเริ่มด้วยพักรบ แล้วหมดอายุเอง', () => {
@@ -66,4 +66,28 @@ describe('สมดุลของรอบ', () => {
     expect(ships).toBeGreaterThan(1); expect(shut).toBeGreaterThan(0);
     const all = Object.values(s.provinces).filter((p) => p.owner).flatMap((p) => Object.keys(p.buildings)); for (const k of ['sawmill', 'fishery', 'customs', 'drillGround']) expect(all).toContain(k);
   }, 30000);
+});
+
+describe('รอบสั้น', () => {
+  const full = g.loadMap(JSON.parse(readFileSync(new URL('../src/maps/ayothaya-full.json', import.meta.url), 'utf8')) as g.MapDef);
+  it('ย่นกำหนดเวลาทุกอย่าง แจกทุนตามอาณาจักร และรอบเต็มไม่เปลี่ยน', () => {
+    const s = g.newGame(full, 3, [], 'normal', 'short'), n = g.newGame(full, 3, []);
+    expect(n.pace).toBeUndefined(); expect(g.lastDay(undefined)).toBe(60); expect(g.lastDay('short')).toBe(24); expect(g.viewFor(s, full, 'ai-pat').pace).toBe('short');
+    expect(g.getRelation(s, 'ai-nst', 'ai-pat').truceUntil).toBe(6 * D); expect(g.pointsToWin(full, 16, 'short')).toBeLessThan(g.pointsToWin(full, 16, undefined));
+    expect(s.players['ai-nst'].stock.rice).toBeGreaterThan(n.players['ai-nst'].stock.rice);
+    const at = (x: g.GameState, d: number) => g.canResearch({ ...x, time: (d - 1) * D }, 'ai-pat', 'canals'); expect(at(s, 2).ok).toBe(true); expect(at(n, 2).ok).toBe(false);
+  });
+  it('AI เล่นจบภายในวันที่ 25 และเล่นซ้ำได้ผลเดิม', () => { const run = () => g.advance(g.newGame(full, 9, [], 'normal', 'short'), full, 30 * D), a = run(); expect(a.result!.day).toBeLessThanOrEqual(25); expect(a.result!.day).toBeGreaterThan(10); expect(run().result).toEqual(a.result); }, 60000);
+  it('เหรียญที่ผูกกับรอบเต็มไม่ได้จากรอบสั้น', () => {
+    const v = g.viewFor(g.newGame(full, 3, [], 'normal', 'short'), full, 'ai-pat'), done = (id: string, pace?: g.Pace) => g.featDone(g.FEATS.find((f) => f.id === id)!, { ...v, pace, result: { winners: ['ai-pat'], reason: 'solo', day: 18, ranking: [] } }, full);
+    expect([done('swift', 'short'), done('winShort', 'short'), done('swift'), done('winShort')]).toEqual([false, true, true, false]);
+  });
+  it('เมืองชายฝั่งเพิ่มกำลังให้ปัตตานีเท่านั้น', () => {
+    const s = g.newGame(full, 3, []), army = (o: string) => Object.values(s.armies).find((a) => a.owner === o && a.groups.some((x) => x.key === 'general'))!, coast = full.def.provinces.find((p) => p.terrain === 'coast')!.id, low = full.def.provinces.find((p) => p.terrain === 'lowland')!.id;
+    const gain = (o: string) => { const a = { ...army(o), leader: undefined }; return g.fighter(s, full, a, coast).mult / g.fighter(s, full, a, low).mult; };
+    expect(gain('ai-pat')).toBeCloseTo(1.2); expect(gain('ai-ayu')).toBeCloseTo(1);
+  });
+  it('AI เรียกเรือกลับมารับทัพ ปัตตานีจึงขยายข้ามทะเลได้', () => {
+    const got = [1002, 1004, 1005].map((seed) => { const s = g.advance(g.newGame(full, seed, []), full, 30 * D); return Object.values(s.provinces).filter((p) => p.owner === 'ai-pat' && full.byId[p.id].coreOf !== 'pat').length; }); expect(Math.max(...got)).toBeGreaterThan(2);
+  }, 60000);
 });

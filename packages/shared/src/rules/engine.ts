@@ -3,7 +3,7 @@ import { B, KINGDOMS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { createRng } from '../rng.ts';
 import { DAY, HOUR, season, toGameDay } from '../time.ts';
-import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type PlayerId, type ScheduledEvent, type UnitKey } from '../types/index.ts';
+import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type Pace, type PlayerId, type ResourceKey, type ScheduledEvent, type UnitKey } from '../types/index.ts';
 import { addGroups, boatsOf, createArmy, finishRecruit, isBoat, mkGroups } from './armies.ts';
 import { think } from './ai.ts';
 import { finishBuild } from './buildings.ts';
@@ -22,7 +22,7 @@ import { onResearchComplete } from './research.ts';
 import { seasonMod } from './seasons.ts';
 import { resolveMission, spyArrived } from './spies.ts';
 import { dailyTrade, voyageArrived } from './trade.ts';
-import { checkVictory, ranking } from './victory.ts';
+import { checkVictory, paced, ranking } from './victory.ts';
 
 declare function structuredClone<T>(v: T): T;
 type Handler = (sim: Sim, e: ScheduledEvent) => void;
@@ -117,13 +117,13 @@ export function touch(state: GameState, pid: PlayerId): GameState {
 }
 
 export type Seat = { id: PlayerId; name: string; kingdom: KingdomId; control: 'human' | 'ai'; difficulty?: Difficulty };
-export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Difficulty = 'normal'): GameState {
+export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Difficulty = 'normal', pace?: Pace): GameState {
   const s: GameState = {
-    mapId: m.def.id, time: 0, rng: seed | 0, nextId: 1, startedDifficulty: difficulty, players: {}, provinces: {}, armies: {}, events: [], relations: {}, proposals: {}, coalitions: {},
+    mapId: m.def.id, time: 0, rng: seed | 0, nextId: 1, startedDifficulty: difficulty, ...(pace && { pace }), players: {}, provinces: {}, armies: {}, events: [], relations: {}, proposals: {}, coalitions: {},
     market: {}, trades: [], ports: { china: {}, japan: {}, malacca: {}, india: {} }, spies: {}, effects: {}, battles: {}, reports: [], notifications: [], news: [], pendingNews: [], chat: [],
   };
   const all: Seat[] = m.def.kingdoms.map((k) => seats.find((x) => x.kingdom === k) ?? { id: `ai-${k}`, name: th.kingdom[k], kingdom: k, control: 'ai' });
-  const S = B.start;
+  const S = B.start, P = pace && B[pace];
   for (const p of m.def.provinces) {
     const seat = all.find((x) => x.kingdom === p.coreOf), pts = Math.min(5, p.points);
     s.provinces[p.id] = { id: p.id, morale: S.morale, pop: p.basePop, buildings: {}, recruits: [], ...(seat ? { owner: seat.id } : {}) };
@@ -135,8 +135,10 @@ export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Di
   }
   all.forEach((seat, i) => {
     const cap = m.def.provinces.find((p) => p.isCapitalOf === seat.kingdom)!;
+    const boost = P ? P.boost[seat.kingdom] : 0, stock = { ...S.stock };
+    if (P) for (const r of Object.keys(stock) as ResourceKey[]) stock[r] = Math.round(stock[r] * (1 + P.stock * boost));
     s.players[seat.id] = {
-      id: seat.id, name: seat.name, kingdom: seat.kingdom, control: seat.control, difficulty: seat.difficulty ?? difficulty, capital: cap.id, stock: { ...S.stock }, manpower: S.manpower,
+      id: seat.id, name: seat.name, kingdom: seat.kingdom, control: seat.control, difficulty: seat.difficulty ?? difficulty, capital: cap.id, stock, manpower: Math.round(S.manpower * (1 + (P?.manpower ?? 0) * boost)),
       deficitHours: {}, research: [...(KINGDOMS[seat.kingdom].startResearch ?? [])], points: 0, lastSeen: 0, trust: {},
     };
     const b = { ...S.capitalBuildings, ...KINGDOMS[seat.kingdom].startBuildings } as Partial<Record<BuildingKey, number>>;
@@ -144,6 +146,7 @@ export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Di
     s.provinces[cap.id].buildings = b; s.provinces[cap.id].morale = 80;
     const extra = KINGDOMS[seat.kingdom].startUnits ?? {}, army = createArmy(s, seat.id, cap.id, mkGroups(S.capitalArmy)), fleet = (Object.keys(extra) as UnitKey[]).filter(isBoat);
     addGroups(army.groups, mkGroups(Object.fromEntries(Object.entries(extra).filter(([k]) => !isBoat(k as UnitKey)))));
+    if (P) addGroups(army.groups, mkGroups(Object.fromEntries(Object.entries(P.army).map(([u, n]) => [u, Math.round(n * boost)]))));
     if (fleet.length) createArmy(s, seat.id, cap.id, mkGroups(Object.fromEntries(fleet.map((k) => [k, extra[k]]))));
     // กองรักษาชายแดน: เมืองของตัวเองที่ห่างจากเมืองหลวงที่สุด
     m.def.provinces.filter((p) => p.coreOf === seat.kingdom && p !== cap).sort((x, y) => m.hops(cap.id)[y.id] - m.hops(cap.id)[x.id] || (x.id < y.id ? -1 : 1)).slice(0, S.garrisons)
@@ -154,7 +157,7 @@ export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Di
   // ชายแดนติดกันเริ่มด้วยพักรบ ไม่ให้ใครถูกกลืนก่อนตั้งตัว
   for (const e of m.def.edges) {
     const [a, b] = [m.byId[e.a].coreOf, m.byId[e.b].coreOf].map((k) => k && Object.values(s.players).find((p) => p.kingdom === k)?.id);
-    if (a && b && a !== b) setRelation(s, a, b, 'truce', { truceUntil: B.diplomacy.startTruce * DAY });
+    if (a && b && a !== b) setRelation(s, a, b, 'truce', { truceUntil: paced(B.diplomacy.startTruce, pace) * DAY });
   }
   schedule(s, HOUR, 'hour'); schedule(s, DAY, 'day');
   checkVictory(s, m);

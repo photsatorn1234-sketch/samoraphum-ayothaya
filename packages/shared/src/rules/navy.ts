@@ -30,7 +30,7 @@ export function commandNavy(t: Tools) {
     const list = Object.values(v.provinces).filter((p) => near[p.id] <= (aims.has(p.id) ? 12 : 7) && p.owner !== pid && m.byId[p.id].terrain !== 'sea' && !targeted.has(p.id) && onWaterway(m, p.id) && canAttackProvince(v, pid, p))
       .map((p) => { const d = m.byId[p.id]; return { id: p.id, score: ((d.points + (d.coreOf === me.kingdom ? 3 : 0) + (p.owner ? 1 : 0)) / (near[p.id] + 1)) * (aims.has(p.id) ? 6 : 1) }; }).sort((x, y) => y.score - x.score || (x.id < y.id ? -1 : 1));
     let best: { id: string; score: number; minutes: number } | undefined;
-    for (const o of list.slice(0, 5)) {
+    for (const o of list.slice(0, 8)) {
       const path = findPath(view, m, a.id, o.id);
       if (!path.ok) continue;
       const e = evalAttack({ ...a, via: 'sea' }, o.id), score = (o.score * e.left * 1000) / (900 + path.value.minutes);
@@ -60,12 +60,15 @@ export function commandNavy(t: Tools) {
   const canMake = (k: UnitKey) => !!harbor && canRecruit({ ...v, players: { ...v.players, [pid]: { ...me, stock: { ...me.stock, rice: 9e4, timber: 9e4, iron: 9e4, gunpowder: 9e4, coin: 9e4 } } } }, m, pid, harbor.id, k).ok;
 
   // ยกพลข้ามน้ำ: เทียบกับเดินบก ถ้าทางน้ำไปถึงที่ที่เดินไม่ถึงหรือเร็วกว่ามากจึงต่อเรือ
-  if (harbor && t.attack && t.chance() < 0.6) {
+  // recall: มีเป้าหมายแต่ไม่มีเรือที่ท่า เรียกกองเรือกลับมารับ | wait: ทัพรออยู่ กองเรือที่ท่ายังไม่ออกลาดตระเวน
+  let recall = false, wait = false;
+  if (harbor && t.attack) {
     const troops = armiesOf(v, pid).filter((a) => a.at === harbor.id && !a.leg && !a.voyage && !busy.has(a.id) && !v.battles[a.at] && !boatsOf(a).length && landCount(a) >= 5 && a.armyMorale >= 60).sort((a, b) => armyPower(b) - armyPower(a))[0];
     const seaside = isSeaside(m, harbor.id), kit: UnitKey | undefined = canMake('warGalley') ? 'warGalley' : !seaside && canMake('raftBoat') ? 'raftBoat' : undefined;
-    if (troops && kit) {
+    if (troops && kit && t.chance() >= 0.6) wait = true;
+    else if (troops && kit) {
       const dock = fleets.find((f) => f.at === harbor.id && !busy.has(f.id)), usable = dock && (!seaside || dock.groups.every((g) => UNITS[g.key].seagoing)) ? dock : undefined;
-      const coming = harbor.recruits.reduce((n, r) => n + r.count * (UNITS[r.key].carry ?? 0), 0), load = Math.min(14, landCount(troops)), need = load - (usable ? carryOf(usable.groups) : 0), extra = Math.max(0, Math.ceil(need / UNITS[kit].carry!));
+      const coming = harbor.recruits.reduce((n, r) => n + r.count * (UNITS[r.key].carry ?? 0), 0), space = usable ? carryOf(usable.groups) : 0, load = Math.min(space >= 8 ? space : 14, 14, landCount(troops)), need = load - space, extra = Math.max(0, Math.ceil(need / UNITS[kit].carry!));
       // ลงเรือไม่เกิน 14 กอง เลือกหน่วยแข็งแรงก่อน ที่เหลือเฝ้าเมือง
       const trial: Army = { ...troops, groups: [] }, stay: Partial<Record<UnitKey, number>> = {};
       let room = load;
@@ -80,6 +83,7 @@ export function commandNavy(t: Tools) {
       const go = strike(trial), walk = go && findPath(v, m, troops.id, go.id);
       if (go && !(walk && walk.ok && walk.value.minutes < go.minutes * 1.3)) {
         if (!extra && usable) { out.push({ type: 'mergeArmies', ids: [troops.id, usable.id] }); if (Object.keys(stay).length) out.push({ type: 'splitArmy', armyId: troops.id, units: stay }); busy.add(troops.id); busy.add(usable.id); }
+        else if (!usable && fleets.some((f) => !busy.has(f.id) && f.groups.every((g) => !seaside || UNITS[g.key].seagoing) && carryOf(f.groups) >= 8)) { recall = true; busy.add(troops.id); }
         else if (coming >= need) busy.add(troops.id);
         else if (extra <= 5 && harbor.recruits.length < 3 && afford(unitCost(v, pid, kit), extra, reserve)) { out.push({ type: 'recruit', provinceId: harbor.id, unit: kit, count: extra }); spend(unitCost(v, pid, kit), extra); busy.add(troops.id); }
       }
@@ -93,13 +97,14 @@ export function commandNavy(t: Tools) {
   const foeBoats = (id: string) => armiesAt(v, id).filter((a) => a.owner !== pid && v.players[a.owner] && canAttack(v, pid, a.owner));
   for (const f of fleets) {
     if (broke || busy.has(f.id) || !f.groups.some((g) => UNITS[g.key].gun)) continue;
+    if (wait && f.at === harbor?.id) { busy.add(f.id); continue; }
     const near = m.hops(f.at);
     const zones = m.def.provinces.filter((p) => p.terrain === 'sea' && near[p.id] <= 7).map((z) => {
       const foes = foeBoats(z.id), side = m.adj[z.id].map((n) => v.provinces[n.to]);
       const guard = foes.length && side.some((p) => p.owner === pid) ? 6 : 0, choke = side.reduce((n, p) => n + (p.owner && wars.has(p.owner) ? m.byId[p.id].points : 0), 0);
       return { id: z.id, foes, w: (guard + choke) / (near[z.id] + 1.5) };
     }).filter((z) => z.w > 0).sort((a, b) => b.w - a.w);
-    const go = zones.slice(0, 3).find((z) => { if (!z.foes.length) return true; const e = evalAttack(f, z.id); return e.win && e.left > 0.3; });
+    const go = zones.slice(0, recall ? 0 : 3).find((z) => { if (!z.foes.length) return true; const e = evalAttack(f, z.id); return e.win && e.left > 0.3; });
     if (go) { if (go.id !== f.at) move(f, go.id); else busy.add(f.id); } else if (harbor && f.at !== harbor.id && findPath(v, m, f.id, harbor.id).ok) move(f, harbor.id);
   }
   // ต่อเรือรบเพิ่มเมื่อมีศึกกับเมืองชายทะเล หรือมีเรือข้าศึกมาป้วนเปี้ยน

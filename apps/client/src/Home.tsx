@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { FEATS, KINGDOMS, th, toGameDay, type Difficulty, type KingdomId } from 'shared';
+import { FEATS, KINGDOMS, lastDay, th, toGameDay, type Difficulty, type KingdomId, type Pace } from 'shared';
 import { Kanok } from './icons.tsx';
 import { readSave, type Save } from './net/save.ts';
 import { createRoom, getToken, guest, joinRoom, listRooms, startRoom, type RoomInfo } from './net/online.ts';
@@ -49,7 +49,7 @@ function Install() {
 /** เปิดจากลิงก์ชวนเพื่อน */
 const INVITE = new URLSearchParams(location.search).get('room');
 export function Home() {
-  const { solo } = useGame.getState(), medals = useGame((s) => Object.keys(s.medals).length), [book, setBook] = useState(false), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
+  const { solo } = useGame.getState(), medals = useGame((s) => Object.keys(s.medals).length), [book, setBook] = useState(false), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [pace, setPace] = useState<Pace>(), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
   const other = useAccount((s) => s.other), again = () => void Promise.resolve(useGame.getState().closing).then(readSave).then(setSave);
   useEffect(again, []);
   return <main className="home"><div className="art"><MiniMap pick={k} onPick={setK} /></div><div className="menu">
@@ -58,10 +58,12 @@ export function Home() {
     {mode === 'solo' ? <>
       <AccountBar onChange={again} />
       {other && <><p className="tip">เครื่องนี้กับบัญชีมีเกมคนละเกม เลือกเกมที่จะเก็บ อีกเกมจะถูกแทนที่</p>{other.info ? <button className="resume" onClick={() => void takeCloud().then((ok) => ok && solo('load'))}><b>เล่นเกมในบัญชี</b><span>{th.kingdom[other.info.kingdom]} วันที่ {other.info.day}</span></button> : <button className="resume" onClick={() => void takeCloud().then(again)}><b>ลบเกมในเครื่องนี้</b><span>รอบนี้จบไปแล้วบนเครื่องอื่น</span></button>}</>}
-      {save && <button className="resume" onClick={() => { keepLocal(); solo('load'); }}><b>{other ? 'เล่นเกมในเครื่องนี้' : 'เล่นต่อ'}</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}</span></button>}
+      {save && <button className="resume" onClick={() => { keepLocal(); solo('load'); }}><b>{other ? 'เล่นเกมในเครื่องนี้' : 'เล่นต่อ'}</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}{save.state.pace && ' รอบสั้น'}</span></button>}
       <h2>เลือกอาณาจักร</h2><Picker pick={k} onPick={setK} />
       <h2>ความเก่งของอีก 7 อาณาจักร</h2><div className="seg">{([['easy', 'ง่าย'], ['normal', 'ปานกลาง'], ['hard', 'ยาก']] as const).map(([d, l]) => <button key={d} aria-pressed={d === diff} onClick={() => setDiff(d)}>{l}</button>)}</div>
-      <button className="main big" onClick={() => { keepLocal(); solo({ kingdom: k, difficulty: diff }); }}>{save || other ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button><div className="extras"><button onClick={() => setBook(true)}><Medal tier={3} size={22} /> ภารกิจและเหรียญ {medals}/{FEATS.length}</button><Install /></div></> : <Lobby k={k} setK={setK} />}
+      <h2>ความยาวของรอบ</h2><div className="seg"><button aria-pressed={!pace} onClick={() => setPace(undefined)}>รอบเต็ม</button><button aria-pressed={pace === 'short'} onClick={() => setPace('short')}>รอบสั้น</button></div>
+      <p className="tip">{pace ? `จบภายใน ${lastDay(pace)} วันในเกม ราว 10 ถึง 35 นาที เริ่มด้วยเสบียงและทัพมากกว่า พักรบสั้นกว่า` : `จบภายใน ${lastDay(pace)} วันในเกม เล่นค่อยเป็นค่อยไป พักแล้วกลับมาต่อได้`}</p>
+      <button className="main big" onClick={() => { keepLocal(); solo({ kingdom: k, difficulty: diff, pace }); }}>{save || other ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button><div className="extras"><button onClick={() => setBook(true)}><Medal tier={3} size={22} /> ภารกิจและเหรียญ {medals}/{FEATS.length}</button><Install /></div></> : <Lobby k={k} setK={setK} />}
     <p className="fine">{th.disclaimer}</p></div><FeatDialog open={book} kingdom={k} onClose={() => setBook(false)} /><ClosedDialog open={closed} onClose={() => setClosed(false)} /></main>;
 }
 function Lobby({ k, setK }: { k: KingdomId; setK: (k: KingdomId) => void }) {

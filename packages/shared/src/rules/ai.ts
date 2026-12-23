@@ -1,6 +1,7 @@
 /** AI เห็นแค่ PlayerView ของตัวเอง และคืนเป็นคำสั่งแบบเดียวกับผู้เล่น จึงโกงไม่ได้ */
 import { B, BUILDINGS } from '../balance.ts';
 import { DAY, toGameDay } from '../time.ts';
+import { tempo } from './victory.ts';
 import type { Rng } from '../rng.ts';
 import { createRng } from '../rng.ts';
 import { NEUTRAL, REBELS, type Army, type BuildingKey, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey } from '../types/index.ts';
@@ -30,7 +31,7 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   const pid = v.me, me = v.players[pid], out: Command[] = [], own = provincesOf(v, pid);
   if (!own.length || v.result) return out;
   const plan = me.plan && me.plan.until > v.time ? me.plan : undefined;
-  const inc = computeDailyIncome(v, m, pid), day = toGameDay(v.time), wars = warsOf(v, pid), risk = Math.max(1.1, B.ai.risk[me.difficulty] - day * 0.006), cap = stockCap(v, pid);
+  const inc = computeDailyIncome(v, m, pid), day = toGameDay(v.time) * tempo(v.pace), wars = warsOf(v, pid), risk = Math.max(1.1, B.ai.risk[me.difficulty] - day * 0.006), cap = stockCap(v, pid);
   const stock = { ...me.stock }, reserve = Math.max(40, inc.upkeep.coin * B.ai.reserveDays * 0.5);
   const spend = (c: Partial<Record<ResourceKey, number>>, k = 1) => { for (const r of Object.keys(c) as ResourceKey[]) stock[r] -= c[r]! * k; };
   const afford = (c: Partial<Record<ResourceKey, number>>, k = 1, keep = reserve) => (Object.keys(c) as ResourceKey[]).every((r) => stock[r] - (r === 'coin' ? keep : 0) >= c[r]! * k);
