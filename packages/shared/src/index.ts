@@ -22,6 +22,7 @@ export * from './rules/fog.ts';
 export * from './rules/victory.ts';
 export * from './rules/commands.ts';
 export * from './rules/navy.ts';
+export * from './rules/forecast.ts';
 export * from './rules/ai.ts';
 export * from './rules/council.ts';
 export * from './rules/engine.ts';

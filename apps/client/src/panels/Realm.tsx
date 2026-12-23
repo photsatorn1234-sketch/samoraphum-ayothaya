@@ -17,7 +17,7 @@ export function ResearchPanel() {
     {me.researching && <Progress label={th.research[me.researching.key]} from={me.researching.finishAt - researchHours(v, v.me, me.researching.key) * 60} to={me.researching.finishAt} now={now} />}
     <div className="tree">{(['war', 'naval', 'economy', 'governance'] as ResearchBranch[]).map((b) => <div key={b}><h3>{th.branch[b]}</h3><ol>{(Object.keys(RESEARCH) as ResearchKey[]).filter((k) => RESEARCH[k].branch === b).map((k) => {
       const done = me.research.includes(k), doing = me.researching?.key === k, c = canResearch(v, v.me, k);
-      return <li key={k} className={done ? 'done' : ''}><b>{th.research[k]}</b><p>{th.researchDesc[k]}</p>{done ? <span className="tag ok">เรียนแล้ว</span> : doing ? <span className="tag">กำลังเรียน</span> : <><div className="line"><Price cost={{ coin: researchCost(k) }} have={me.stock} /><span className="muted">{dur(researchHours(v, v.me, k) * 60)}</span></div><Act kind="main" why={why(c)} onClick={() => void send({ type: 'research', key: k })}>เรียน</Act></>}</li>;
+      return <li key={k} className={done ? 'done' : ''}><b>{th.research[k]}</b><p>{th.researchDesc[k]}</p>{done ? <span className="tag ok">เรียนแล้ว</span> : doing ? <span className="tag">กำลังเรียน</span> : <><div className="line"><Price cost={{ coin: researchCost(k) }} have={me.stock} /><span className="muted">{dur(researchHours(v, v.me, k) * 60)}</span></div><Act guide={`learn-${k}`} kind="main" why={why(c)} onClick={() => void send({ type: 'research', key: k })}>เรียน</Act></>}</li>;
     })}</ol></div>)}</div></Panel>;
 }
 
@@ -142,11 +142,17 @@ export function SettingsPanel() {
     {([['music', 'ดนตรี'], ['fx', 'เสียงเหตุการณ์'], ['amb', 'เสียงธรรมชาติ']] as const).map(([k, l]) => <label key={k} className="line volume"><span>{l}</span><input type="range" min={0} max={100} step={5} disabled={!audio.on} value={Math.round(audio[k] * 100)} aria-valuetext={`${Math.round(audio[k] * 100)}%`} onChange={(e) => setAudio({ [k]: Number(e.target.value) / 100 })} /></label>)}
     <label className="line"><span>ภาพเคลื่อนไหว <small>ปิดเพื่อประหยัดแบต</small></span><input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /></label>
     <label className="line"><span>รอยเท้าทัพ <small>สีตามอาณาจักร</small></span><input type="checkbox" checked={trails} onChange={(e) => setTrails(e.target.checked)} /></label>
+    <GuideSettings />
     {host?.kind === 'solo' && <BrainSettings />}
     <h3>ควบคุมแผนที่</h3><ul className="plain"><li>แตะธงทัพแล้วแตะเมืองปลายทางเพื่อสั่งเดิน</li><li>เมาส์: คลิกขวาที่เมืองเพื่อสั่งเดินทันที</li><li>กด Shift แล้วลากเพื่อเลือกหลายทัพ</li><li>ล้อเมาส์หรือสองนิ้วเพื่อซูม</li></ul>
     <p className="muted">{th.disclaimer}</p><button onClick={leave}>{host?.kind === 'solo' ? 'บันทึกแล้วกลับหน้าแรก' : 'กลับหน้าแรก'}</button></Panel>;
 }
 
+function GuideSettings() {
+  const guide = useGame((s) => s.guide), { setGuide, open, set } = useGame.getState();
+  return <section className="guideset"><label className="line"><span>คำแนะนำจากที่ปรึกษา <small>บทสอนและคำเตือน</small></span><input type="checkbox" checked={!guide.off} onChange={(e) => setGuide({ off: !e.target.checked })} /></label>
+    <div className="acts"><button onClick={() => open('guide')}>เปิดคู่มือ</button><button onClick={() => { setGuide({ done: [], seen: [], off: false }); set({ snooze: {} }); close(); }}>เริ่มบทสอนใหม่</button></div></section>;
+}
 /** ใส่คีย์ให้กษัตริย์ AI คิดและพูดเอง คีย์อยู่ในเบราว์เซอร์นี้เท่านั้น */
 function BrainSettings() {
   const brain = useGame((s) => s.brain), status = useGame((s) => s.brainStatus), setBrain = useGame.getState().setBrain, [key, setKey] = useState(''), [model, setModel] = useState<BrainModel | ''>(brain?.model ?? ''), [cap, setCap] = useState(brain?.cap ?? 1);

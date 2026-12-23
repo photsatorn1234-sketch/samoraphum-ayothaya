@@ -8,14 +8,14 @@ import { map, useGame } from '../store.ts';
 import { Act, Bar, Num, Panel, Price, Progress, Tabs, dur, num, signed, useNow, useView, why } from '../ui.tsx';
 
 export function ProvincePanel({ id }: { id: string }) {
-  const v = useView(), { send, pickProvince, pickArmies } = useGame.getState(), now = useNow(), [tab, setTab] = useState<'info' | 'build' | 'recruit'>('info');
+  const v = useView(), { send, pickProvince, pickArmies } = useGame.getState(), now = useNow(), tab = useGame((s) => s.provinceTab), setTab = (provinceTab: typeof tab) => useGame.setState({ provinceTab });
   const def = map.byId[id], p = v.provinces[id], mine = p.owner === v.me, me = v.players[v.me], here = armiesAt(v, id);
   const sea = def.terrain === 'sea', owner = sea ? 'น่านน้ำ' : nameOf(v, p.owner);
   const col = p.owner ? KINGDOMS[v.players[p.owner].kingdom].color : p.vassalOf ? KINGDOMS[v.players[p.vassalOf].kingdom].color : '#77705f';
   const sub = <><i className="dot" style={{ background: col }} />{owner}{p.vassalOf && ` (ประเทศราชของ${nameOf(v, p.vassalOf)})`} <span className="tag">{th.terrain[def.terrain]}</span>{def.points > 0 && !sea && <span className="tag">{def.points} คะแนน</span>}{isFlooded(def, now) && <span className="tag wet">น้ำท่วม</span>}</>;
   return (
     <Panel title={def.name} sub={sub} onClose={() => pickProvince(undefined)}>
-      {mine && <Tabs value={tab} onChange={setTab} items={[['info', 'เมือง'], ['build', p.build ? 'ก่อสร้าง ●' : 'ก่อสร้าง'], ['recruit', p.recruits.length ? 'เกณฑ์ทัพ ●' : 'เกณฑ์ทัพ']]} />}
+      {mine && <Tabs guide="tab" value={tab} onChange={setTab} items={[['info', 'เมือง'], ['build', p.build ? 'ก่อสร้าง ●' : 'ก่อสร้าง'], ['recruit', p.recruits.length ? 'เกณฑ์ทัพ ●' : 'เกณฑ์ทัพ']]} />}
       {p.capture && <p className="warn">{nameOf(v, p.capture.by)}กำลังยึดเมือง อีก {dur(p.capture.at - now)}</p>}
       {p.blockade && <p className="warn">กองเรือ{nameOf(v, p.blockade)}ปิดปากน้ำอยู่ {mine ? 'ขนอน สะพานปลา และการค้าทางเรือหยุด ส่งเรือรบไปจอดน่านน้ำที่ติดเมืองเพื่อเปิดทาง' : 'รายได้ทางน้ำของเมืองนี้หยุด'}</p>}
       {(!mine || tab === 'info') && <>
@@ -66,7 +66,7 @@ function Build({ id, now }: { id: string; now: number }) {
         <p>{th.buildingDesc[k]}</p>
         {lvl > 0 && level(v, p, k) === 0 && !off && <p className="warn">หยุดทำงานเพราะขาดเงินค่าบำรุง</p>}
         {!max && <div className="line"><Price cost={buildCost(k, lvl + 1)} have={me.stock} /><span className="muted">{dur(buildHours(v, v.me, k, lvl + 1) * 60)}</span></div>}
-        <div className="acts">{!max && <Act kind="main" why={why(c)} onClick={() => void send({ type: 'build', provinceId: id, building: k })}>{lvl ? `ยกเป็นระดับ ${lvl + 1}` : 'สร้าง'}</Act>}
+        <div className="acts">{!max && <Act guide={`build-${k}`} kind="main" why={why(c)} onClick={() => void send({ type: 'build', provinceId: id, building: k })}>{lvl ? `ยกเป็นระดับ ${lvl + 1}` : 'สร้าง'}</Act>}
           {lvl > 0 && Object.keys(BUILDINGS[k].upkeep).length > 0 && <button onClick={() => void send({ type: 'toggleBuilding', provinceId: id, building: k })}>{off ? 'เปิดใช้งาน' : 'พักใช้งาน'}</button>}</div></li>;
     })}</ul></section>)}</>;
 }
@@ -80,6 +80,6 @@ function Recruit({ id, now }: { id: string; now: number }) {
     <ul className="cards">{list.filter((x) => !locked(x)).map(({ k, count, c }) => <li key={k}><div className="cardhead"><b>{th.unit[k]}</b><span className="muted">{UNITS[k].hp > 0 && `โจมตี ${UNITS[k].atk} ป้องกัน ${UNITS[k].def} HP ${UNITS[k].hp} เร็ว ${UNITS[k].speedKmh}`}</span></div>
       <p>{th.unitDesc[k]}</p><div className="line"><Price cost={unitCost(v, v.me, k)} have={me.stock} times={count} /><span className="muted">{dur(recruitHours(v, id, k) * 60)}</span></div>
       <div className="line"><span className="muted">ค่าเลี้ยงต่อวัน</span><Price cost={UNITS[k].upkeep} times={count} /></div>
-      <div className="acts">{k !== 'general' && <Num label={`จำนวน${th.unit[k]}`} value={count} min={1} max={20} onChange={(q) => setN({ ...n, [k]: Math.round(q) })} />}<Act kind="main" why={why(c)} onClick={() => void send({ type: 'recruit', provinceId: id, unit: k, count })}>เกณฑ์</Act></div></li>)}</ul>
+      <div className="acts">{k !== 'general' && <Num label={`จำนวน${th.unit[k]}`} value={count} min={1} max={20} onChange={(q) => setN({ ...n, [k]: Math.round(q) })} />}<Act guide={`recruit-${k}`} kind="main" why={why(c)} onClick={() => void send({ type: 'recruit', provinceId: id, unit: k, count })}>เกณฑ์</Act></div></li>)}</ul>
     <h3>ยังเกณฑ์ไม่ได้</h3><ul className="plain">{list.filter(locked).map(({ k, c }) => <li key={k}><span>{th.unit[k]}</span><small>{why(c)}</small></li>)}</ul></>;
 }

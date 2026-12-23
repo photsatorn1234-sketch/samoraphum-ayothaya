@@ -30,8 +30,8 @@ export function Panel({ title, sub, onClose, children, wide }: { title: ReactNod
     </section>
   );
 }
-export function Tabs<T extends string>({ value, onChange, items }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][] }) {
-  return <div className="tabs" role="tablist">{items.map(([k, l]) => <button key={k} role="tab" aria-selected={k === value} onClick={() => onChange(k)}>{l}</button>)}</div>;
+export function Tabs<T extends string>({ value, onChange, items, guide }: { value: T; onChange: (v: T) => void; items: [T, ReactNode][]; guide?: string }) {
+  return <div className="tabs" role="tablist">{items.map(([k, l]) => <button key={k} data-guide={guide && `${guide}-${k}`} role="tab" aria-selected={k === value} onClick={() => onChange(k)}>{l}</button>)}</div>;
 }
 export const Bar = ({ v, tone }: { v: number; tone?: string }) => <span className="bar"><i style={{ width: `${Math.min(100, Math.max(0, v))}%` }} className={tone} /></span>;
 export function Progress({ from, to, now, label }: { from: number; to: number; now: number; label: ReactNode }) {
@@ -42,7 +42,7 @@ export function Num({ value, onChange, min = 0, max = 99999, step = 1, label }: 
   return <span className="num"><button type="button" onClick={() => set(value - step)} aria-label={`ลด ${label}`} disabled={value <= min}>−</button><input type="number" inputMode="decimal" value={value} aria-label={label} onChange={(e) => set(Number(e.target.value))} /><button type="button" onClick={() => set(value + step)} aria-label={`เพิ่ม ${label}`} disabled={value >= max}>+</button></span>;
 }
 /** ปุ่มที่กดไม่ได้ต้องบอกเหตุผลเสมอ */
-export const Act = ({ why, onClick, children, kind }: { why?: string; onClick: () => void; children: ReactNode; kind?: 'main' | 'danger' }) => (
-  <span className="act"><button className={kind} disabled={!!why} onClick={onClick}>{children}</button>{why && <small>{why}</small>}</span>
+export const Act = ({ why, onClick, children, kind, guide }: { guide?: string; why?: string; onClick: () => void; children: ReactNode; kind?: 'main' | 'danger' }) => (
+  <span className="act"><button data-guide={guide} className={kind} disabled={!!why} onClick={onClick}>{children}</button>{why && <small>{why}</small>}</span>
 );
 export const why = (r: { ok: boolean; error?: string }) => (r.ok ? undefined : r.error);

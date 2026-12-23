@@ -57,7 +57,7 @@ test('ย่อทุกส่วนได้ แผงที่ย่อจำ�
   await p.getByRole('button', { name: 'ขยายแผง' }).click();
   await expect(p.getByRole('tab', { name: /เกณฑ์ทัพ/ })).toHaveAttribute('aria-selected', 'true');
   await p.getByRole('button', { name: 'ย่อทั้งหมด' }).click();
-  await expect(p.locator('.res')).toBeHidden(); await expect(p.locator('.advisor ol')).toBeHidden(); await expect(p.locator('.nav button')).toHaveCount(1); await expect(p.locator('.speed button')).toHaveCount(2); await noOverflow(p);
+  await expect(p.locator('.res')).toBeHidden(); await expect(p.locator('.advisor .say')).toBeHidden(); await expect(p.locator('.nav button')).toHaveCount(1); await expect(p.locator('.speed button')).toHaveCount(2); await noOverflow(p);
   const { width: w, height: h } = p.viewportSize()!; expect(await canSee(w / 2, h / 2)).toBe('CANVAS'); expect(await canSee(w / 2, h * 0.7)).toBe('CANVAS');
   // กดเมนูแล้วแผงต้องขยายให้เอง
   await p.getByRole('button', { name: 'ขยายเมนู' }).click(); await p.getByRole('navigation').getByRole('button', { name: 'การค้า' }).click(); await expect(p.locator('.panel .body')).toBeVisible();
@@ -225,4 +225,49 @@ test('เสียงเอฟเฟ็คทุกตัวได้ยิน�
     for (const n of names) { const c = new OfflineAudioContext(1, 44100 * 4, 44100); m.createKit(c).S[n](c.destination, 0.01); const d = (await c.startRendering()).getChannelData(0); let k = 0; for (const x of d) k = Math.max(k, Math.abs(x)); out[n] = Number(k.toFixed(3)); } return out;
   });
   for (const [k, x] of Object.entries(levels)) { expect(x, k).toBeGreaterThan(0.02); expect(x, k).toBeLessThan(1.6); }
+});
+
+const spot = async (p: Page) => { const s = p.locator('.spot'); await expect(s).toBeVisible(); await p.waitForTimeout(500); const r = (await s.boundingBox())!; await p.mouse.click(r.x + r.width / 2, r.y + r.height / 2); };
+const lesson = (p: Page, t: string | RegExp) => expect(p.locator('.advisor h3')).toHaveText(t, { timeout: 10000 });
+const shut = (p: Page) => p.getByRole('button', { name: 'ปิด', exact: true }).click();
+test('บทสอนพาทำตามกรอบทองจนเรียนตำรา', async ({ page: p }) => {
+  const errs = watch(p); await begin(p);
+  await lesson(p, 'เป้าหมายของคุณ'); await p.getByRole('button', { name: 'เข้าใจแล้ว' }).click();
+  await lesson(p, /เมืองหลวงของคุณ/); expect(await st(p, 'g.mark === g.view.players.me.capital')).toBe(true);
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); });
+  await lesson(p, /^สร้างทำนบ/); await spot(p); await spot(p); await lesson(p, /^เกณฑ์/); await spot(p); await spot(p);
+  await lesson(p, /^เรียนตำรา/); await shut(p); await spot(p); await spot(p); await lesson(p, /^แตะธงทัพ/); await shut(p); await noOverflow(p);
+  expect(await p.evaluate(() => JSON.parse(localStorage.getItem('samo-guide')!).done)).toEqual(['goal', 'city', 'build', 'recruit', 'learn']); expect(errs).toEqual([]);
+});
+test('บทสอนทำต่อจากที่ค้าง บอกโอกาสชนะก่อนยกทัพ ข้ามและเริ่มใหม่ได้', async ({ page: p }) => {
+  const errs = watch(p); await p.goto('/'); await p.evaluate(() => localStorage.setItem('samo-guide', JSON.stringify({ done: ['goal', 'city', 'build', 'recruit', 'learn'], seen: [], off: false })));
+  await begin(p); await lesson(p, /^แตะธงทัพ/); await p.getByRole('button', { name: 'เลือกทัพนี้' }).click();
+  await lesson(p, /เมืองอิสระข้างเคียง/); await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.setTarget(g.mark); });
+  await expect(p.locator('.odds')).toContainText('ชนะ โอกาส'); await noOverflow(p); await spot(p); await lesson(p, 'กดให้เวลาเดิน'); await p.keyboard.press('Escape'); await spot(p); await lesson(p, /^(รอทัพ|กำลัง)/);
+  await p.getByRole('button', { name: 'ข้ามทั้งหมด' }).click(); await expect(p.locator('.advisor.lesson')).toHaveCount(0); expect(await st(p, 'g.mark')).toBeUndefined();
+  await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await p.getByRole('button', { name: 'เริ่มบทสอนใหม่' }).click(); await lesson(p, 'เป้าหมายของคุณ');
+  await p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }).click(); await p.getByRole('checkbox', { name: /คำแนะนำจากที่ปรึกษา/ }).uncheck(); await shut(p); await expect(p.locator('.advisor')).toHaveCount(0);
+  expect(errs).toEqual([]);
+});
+test('ที่ปรึกษาเตือนตามเหตุการณ์จริง พาไปแก้ และไม่เตือนซ้ำทันที', async ({ page: p }) => {
+  const errs = watch(p); await begin(p); await p.getByRole('button', { name: 'ข้ามทั้งหมด' }).click();
+  // แก้ภาพที่ผู้เล่นเห็นตอนเวลาหยุด เพื่อให้เกิดแต่ละเหตุการณ์
+  const make = (f: string) => p.evaluate((x) => { const g = (window as unknown as W).game.getState(), v = structuredClone(g.view); new Function('v', 'me', 'own', x)(v, v.players.me, Object.values<any>(v.provinces).filter((q) => q.owner === 'me')); g.pickProvince(undefined); g.set({ view: v, snooze: {} }); }, f);
+  const base = await p.evaluate(() => JSON.stringify((window as unknown as W).game.getState().view));
+  const cases: [string, RegExp, RegExp?][] = [
+    ['own[2].blockade = "ai-hon"', /^ปากน้ำ.*ถูกปิด$/], ['own[3].capture = { by: "ai-hon", at: v.time + 300, eventId: "x" }', /กำลังถูกยึด$/], ['v.battles[own[1].id] = { id: "b", provinceId: own[1].id, startedAt: v.time, rounds: 0, defender: "me", att: { owners: ["ai-hon"], start: {}, losses: {} }, def: { owners: ["me"], start: {}, losses: {} } }', /ถูกโจมตี$/],
+    ['me.stock.rice = 0; for (const a of Object.values(v.armies)) if (a.owner === "me") a.groups[0].count += 60', /^ข้าวหมด/, /สร้างทำนบ/], ['own[2].morale = 12', /เสี่ยงเกิดกบฏ$/], ['v.time = 7 * 1440', /น้ำจะหลาก$/], ['me.stock.timber = 1e6', /^คลังไม้เต็ม$/],
+  ];
+  for (const [f, title, act] of cases) {
+    await p.evaluate((b) => (window as unknown as W).game.getState().set({ view: JSON.parse(b) }), base); await make('me.researching = { key: "weirs", finishAt: 9e9, eventId: "x" }; me.stock.coin = 200;' + f);
+    await lesson(p, title); await noOverflow(p); if (act) await expect(p.locator('.advisor .acts .main')).toHaveText(act);
+    await p.locator('.advisor').getByRole('button', { name: 'เข้าใจแล้ว' }).click(); await expect(p.locator('.advisor h3', { hasText: title })).toHaveCount(0);
+  }
+  expect(errs).toEqual([]);
+});
+test('คู่มือเปิดได้จากปุ่มด้านบน ทุกหัวข้ออ่านได้และไม่ล้นจอ', async ({ page: p }) => {
+  const errs = watch(p); await begin(p); await p.getByRole('button', { name: 'คู่มือ', exact: true }).click();
+  const heads = p.locator('.book-list h3 button'), n = await heads.count(); expect(n).toBeGreaterThanOrEqual(13);
+  for (let i = 0; i < n; i++) { await heads.nth(i).click(); await expect(p.locator('.topic')).toBeVisible(); const t = await p.locator('.topic').innerText(); expect(t.length).toBeGreaterThan(80); expect(t).not.toMatch(/undefined|NaN/); expect(await p.locator('.panel .body').evaluate((e) => e.scrollWidth - e.clientWidth), t.slice(0, 20)).toBeLessThanOrEqual(0); await noOverflow(p); }
+  expect(errs).toEqual([]);
 });

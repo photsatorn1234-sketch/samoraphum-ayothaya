@@ -4,14 +4,15 @@ import { DAY, toGameDay } from '../time.ts';
 import type { Rng } from '../rng.ts';
 import { createRng } from '../rng.ts';
 import { NEUTRAL, REBELS, type Army, type BuildingKey, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey } from '../types/index.ts';
-import { armyUpkeep, boatsOf, canRecruit, mkGroups, unitCost } from './armies.ts';
+import { armyUpkeep, boatsOf, canRecruit, unitCost } from './armies.ts';
 import { buildCost, canBuild } from './buildings.ts';
 import { simulateBattle } from './combat.ts';
 import type { Command } from './commands.ts';
-import { battleCtx, fighter } from './conquest.ts';
+import { fighter } from './conquest.ts';
 import { alive, armiesAt, armiesOf, isFlooded, provincesOf, stockCap } from './core.ts';
-import { canAttack, canAttackProvince, getRelation, hostileAt, sameCoalition, status, warsOf } from './diplomacy.ts';
+import { canAttack, canAttackProvince, getRelation, sameCoalition, status, warsOf } from './diplomacy.ts';
 import { computeDailyIncome } from './economy.ts';
+import { expectedCtx, expectedFoes } from './forecast.ts';
 import type { MapIndex } from './map.ts';
 import { findPath } from './movement.ts';
 import { armyPower, unitCount } from './power.ts';
@@ -183,12 +184,9 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   }
   const fixed = createRng(7);
   const evalAttack = (a: Army, prov: string) => {
-    const p = v.provinces[prov], def = m.byId[prov];
-    let foes = armiesAt(v, prov).filter((x) => hostileAt(v, p, pid, x.owner)).map((x) => (x.approx ? { ...x, groups: mkGroups({ [m.byId[prov].terrain === 'sea' ? 'warGalley' : 'levy']: { small: 5, medium: 12, large: 24 }[x.approx] / (m.byId[prov].terrain === 'sea' ? 2 : 1) }) } : x));
-    if (p.hidden && !foes.length) foes = [{ id: '?', owner: p.owner ?? NEUTRAL, groups: mkGroups({ levy: p.owner ? 4 + def.points : B.start.freeGarrisonPerPoint[Math.min(5, def.points)] + 1, archer: def.points >= 5 ? 3 : 0 }), at: prov, path: [], armyMorale: 80, stance: 'defensive', arrivedAt: 0 }];
+    const foes = expectedFoes(v, m, prov, pid);
     if (!foes.length) return { win: true, left: 1 };
-    const ctx = battleCtx(v, m, prov, foes[0].owner);
-    if (p.hidden) ctx.wallLevel = def.points >= 5 ? 2 : 1;
+    const ctx = expectedCtx(v, m, prov, foes);
     fixed.state = 7;
     const r = simulateBattle([fighter(v, m, a, prov)], foes.map((x) => fighter(v, m, x, prov)), ctx, fixed);
     return { win: r.winner === 'att', left: r.attLeft };

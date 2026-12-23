@@ -10,7 +10,8 @@ import { armsAt, corpsOf } from './forces.ts';
 import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
 
 export const map = loadMap(mapJson);
-export type Panel = 'research' | 'diplomacy' | 'trade' | 'spies' | 'news' | 'rank' | 'settings';
+export type ProvinceTab = 'info' | 'build' | 'recruit';
+export type Panel = 'guide' | 'research' | 'diplomacy' | 'trade' | 'spies' | 'news' | 'rank' | 'settings';
 /** ส่วนของหน้าจอที่ย่อได้ จำไว้ในเครื่อง ยกเว้นแผงข้อมูลซึ่งเริ่มแบบเต็มเสมอ */
 export type Part = 'top' | 'nav' | 'advisor' | 'speed' | 'panel';
 export type Folded = Partial<Record<Part, boolean>>;
@@ -23,6 +24,10 @@ const readMotion = () => { let k: string | null = null; try { k = localStorage.g
 const TRAIL_KEY = 'samo-trails';
 const readTrails = () => { try { return localStorage.getItem(TRAIL_KEY) !== '0'; } catch { return true; } };
 const showMotion = (on: boolean) => { document.documentElement.classList.toggle('still', !on); return on; };
+/** บทสอน: จำว่าผู้เล่นคนนี้ผ่านอะไรแล้ว ไม่ผูกกับรอบที่เล่น | first: ยังไม่เคยเล่นในเครื่องนี้ */
+export type GuideMemo = { done: string[]; seen: string[]; off: boolean; first?: boolean };
+const GUIDE_KEY = 'samo-guide';
+const readGuide = (): GuideMemo => { try { const g = JSON.parse(localStorage.getItem(GUIDE_KEY) ?? 'null') as Partial<GuideMemo> | null; if (g) return { done: Array.isArray(g.done) ? g.done : [], seen: Array.isArray(g.seen) ? g.seen : [], off: !!g.off }; } catch { /* เริ่มใหม่ */ } return { done: [], seen: [], off: false, first: true }; };
 export type NewsTab = 'news' | 'alerts' | 'battles' | 'chat';
 export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string; chat?: true };
 type S = {
@@ -30,10 +35,11 @@ type S = {
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
   brain?: BrainConfig; brainStatus?: BrainStatus; setBrain: (c?: BrainConfig) => void; letters: number; letterFrom?: string; newsTab: NewsTab;
   trails: boolean; setTrails: (on: boolean) => void; motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
+  provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
-  pickProvince: (id?: string) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
+  pickProvince: (id?: string, tab?: ProvinceTab) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
   look: (id: string) => void; toast: (t: Omit<Toast, 'id'>) => void; drop: (id: string) => void; set: (p: Partial<S>) => void;
 };
 let tid = 0;
@@ -82,8 +88,10 @@ export const useGame = create<S>((set, get) => {
       const brain = { ...s.brain, spent: brainStatus.spent }; keepBrain(brain); return { brainStatus, brain };
     }),
   };
-  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined }); host.setBrain?.(get().brain); };
+  const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined, edge: undefined, snooze: {}, mark: undefined }); host.setBrain?.(get().brain); };
   return {
+    provinceTab: 'info', guide: readGuide(), snooze: {},
+    setGuide: (g) => { const guide = { ...get().guide, first: undefined, ...g }; try { localStorage.setItem(GUIDE_KEY, JSON.stringify(guide)); } catch { /* ไม่จำ */ } set({ guide }); },
     speed: 0, pending: 0, armies: [], toasts: [], audio: readAudio(), endSeen: false,
     setAudio: (p) => { const audio = { ...get().audio, ...p }; setAudio(audio); set({ audio }); }, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(), brain: readBrain(), letters: 0, newsTab: 'news',
     setBrain: (brain) => { keepBrain(brain); set({ brain, brainStatus: undefined }); get().host?.setBrain?.(brain); },
@@ -106,7 +114,7 @@ export const useGame = create<S>((set, get) => {
       return a.ok;
     },
     setSpeed: (i) => { get().host?.setRate?.(SPEEDS[i].rate); if (i !== get().speed) play(i ? 'run' : 'pause'); set({ speed: i }); },
-    pickProvince: (id) => { if (id) play(map.byId[id].terrain === 'sea' ? 'water' : 'tap'); set({ province: id, armies: [], target: undefined, panel: undefined }); },
+    pickProvince: (id, tab = 'info') => { if (id) play(map.byId[id].terrain === 'sea' ? 'water' : 'tap'); set({ province: id, provinceTab: tab, armies: [], target: undefined, panel: undefined }); },
     pickArmies: (ids, add) => { const a = get().view?.armies[ids[0]]; if (a) play(corpsOf(a)); set((s) => ({ armies: add ? [...new Set([...s.armies, ...ids])] : ids, province: undefined, target: undefined, panel: undefined })); },
     setTarget: (target) => { if (target) play('tap'); set({ target }); },
     // กดเมนูคือขอดูแผง จึงขยายให้เสมอ กดซ้ำตอนแผงเต็มอยู่คือปิด

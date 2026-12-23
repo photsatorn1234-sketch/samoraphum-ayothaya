@@ -20,6 +20,7 @@ export class MapScene extends Phaser.Scene {
   private labels: { p: Province; t: Phaser.GameObjects.Text }[] = [];
   private lines!: Phaser.GameObjects.Graphics;
   private marks!: Phaser.GameObjects.Graphics;
+  private guide!: Phaser.GameObjects.Graphics;
   private drag?: { x: number; y: number; sx: number; sy: number; moved: boolean; box: boolean };
   private pinch = 0;
   private unsub: (() => void)[] = [];
@@ -38,7 +39,7 @@ export class MapScene extends Phaser.Scene {
     const base = mk('base'); paintBase(base.context, def); base.refresh();
     this.political = mk('political');
     for (const k of ['base', 'political']) this.add.image(0, 0, k).setOrigin(0).setScale(1 / this.res);
-    this.fx = new Fx(this); this.trails = new Trails(this); this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4);
+    this.fx = new Fx(this); this.trails = new Trails(this); this.lines = this.add.graphics().setDepth(5); this.marks = this.add.graphics().setDepth(4); this.guide = this.add.graphics().setDepth(30);
     for (const p of def.provinces) {
       const sea = p.terrain === 'sea', t = this.add.text(p.center.x, p.center.y + (sea ? 0 : 8), p.name, { fontFamily: p.points === 10 ? 'Charm' : 'Sarabun', fontSize: p.points === 10 ? '21px' : p.points === 5 ? '15px' : '13px', fontStyle: p.points >= 5 ? 'bold' : sea ? 'italic' : 'normal', color: sea ? '#a9c6d8' : '#2c1a16', stroke: sea ? '#1d3a5c' : '#f3e7c6', strokeThickness: sea ? 2 : 3.5, padding: { top: 5, bottom: 3 } });
       t.setOrigin(0.5, 0).setResolution(Math.min(2, devicePixelRatio)).setDepth(6);
@@ -197,11 +198,13 @@ export class MapScene extends Phaser.Scene {
         for (const [id, f] of this.flags) { const { x, y } = f.box, go = !!v.armies[id]?.leg; if (x > w.x - 60 / z && x < w.right + 20 / z && y > w.y - 10 / z && y < w.bottom + 45 / z) this.cloth(f, this.time.now / (go ? 120 : 260) + f.seed, go ? 3.2 : 2.2, go ? Math.abs(Math.sin(this.time.now / 150 + f.seed)) * 3 : 0); }
       }
     }
-    this.marks.clear();
+    this.marks.clear(); this.guide.clear();
     const beat = s.motion ? 0.5 + 0.5 * Math.sin(this.time.now / 260) : 0.5;
     for (const id of Object.keys(v.battles)) { const c = map.byId[id].center; this.marks.lineStyle(3 / z, 0xd8402a, 0.5 + beat * 0.5).strokeCircle(c.x, c.y, (20 + beat * 5) / z); if (isNaval(v, id) && s.motion) continue; this.marks.lineStyle(3 / z, 0xfff0d0, 1); for (const q of [-1, 1]) this.marks.lineBetween(c.x - (q * 8) / z, c.y + 26 / z, c.x + (q * 8) / z, c.y + 12 / z); }
     // ปากน้ำที่ถูกปิด: สายโซ่สีของผู้ปิดล้อมเมือง
     for (const p of Object.values(v.provinces)) if (p.blockade && v.players[p.blockade]) { const c = map.byId[p.id].center, R = 17 / z, col = hex(KINGDOMS[v.players[p.blockade].kingdom].color); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; this.marks.lineStyle(4.5 / z, 0xf3e7c6, 1).strokeCircle(c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, 3 / z).lineStyle(2.4 / z, col, 1).strokeCircle(c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, 3 / z); } }
+    // บทสอนชี้เมืองนี้: วงทองบีบเข้าหา และลูกศรเด้งอยู่เหนือเมือง
+    if (s.mark && map.byId[s.mark]) { const c = map.byId[s.mark].center, u = s.motion ? (this.time.now / 1100) % 1 : 0.6, y = c.y - (44 + (s.motion ? Math.abs(Math.sin(this.time.now / 300)) * 9 : 0)) / z; this.guide.lineStyle(4 / z, 0x2c1a16, 0.5).strokeCircle(c.x, c.y, 27 / z).lineStyle(2.6 / z, 0xf6d26b, 1).strokeCircle(c.x, c.y, 27 / z).lineStyle(3 / z, 0xf6d26b, u).strokeCircle(c.x, c.y, (58 - u * 31) / z); this.guide.fillStyle(0xf6d26b, 1).lineStyle(2 / z, 0x2c1a16, 1); const tri = [[-11, -9], [11, -9], [0, 7]].map(([a, b]) => new Phaser.Math.Vector2(c.x + a / z, y + b / z)); this.guide.fillPoints(tri, true).strokePoints(tri, true); }
     if (s.province) { const p = map.byId[s.province]; this.marks.lineStyle(2.6 / Math.sqrt(z), 0xf6d26b, 1).strokePoints(p.polygon.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true); }
     if (this.drag?.box && this.drag.moved) { const a = cam.getWorldPoint(this.drag.x, this.drag.y), b = cam.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y); this.marks.lineStyle(2 / z, 0xf6d26b, 1).strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
   }

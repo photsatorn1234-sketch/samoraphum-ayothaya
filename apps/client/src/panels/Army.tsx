@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { UNITS, armyPower, armyUpkeep, boatsOf, cargoCap, carryOf, findPath, landCount, moraleMax, th, unitCount, type Stance, type UnitKey } from 'shared';
+import { useMemo, useState } from 'react';
+import { UNITS, armyPower, armyUpkeep, boatsOf, cargoCap, carryOf, findPath, forecastAttack, landCount, moraleMax, th, unitCount, type Forecast, type Stance, type UnitKey } from 'shared';
+import { NOTE, oddsWord } from '../guide.ts';
 import { map, useGame } from '../store.ts';
 import { Act, Bar, Num, Panel, Price, dur, num, useNow, useView } from '../ui.tsx';
 
@@ -44,9 +45,16 @@ function Disband({ id }: { id: string }) {
 /** แถบยืนยันเส้นทางก่อนเดินทัพ */
 export function MoveBar() {
   const v = useView(), armies = useGame((s) => s.armies), target = useGame((s) => s.target), { send, setTarget, pickProvince } = useGame.getState();
+  const hour = Math.floor(v.time / 60), odds = useMemo(() => (target && armies.length && map.byId[target].terrain !== 'sea' ? forecastAttack(v, map, armies, target) : undefined), [hour, v.armies, armies, target]); // คิดใหม่ชั่วโมงละครั้งพอ
   if (!target || !armies.length) return null;
   const rs = armies.map((id) => findPath(v, map, id, target)), good = rs.filter((r) => r.ok), t = v.provinces[target], bad = rs.find((r) => !r.ok), attack = good.length > 0 && map.byId[target].terrain !== 'sea' && t.owner !== v.me && t.vassalOf !== v.me && (!t.owner || v.relations[[v.me, t.owner].sort().join('|')]?.status === 'war');
   return <div className="movebar" role="dialog" aria-label="ยืนยันการเดินทัพ"><div><b>{attack ? 'ยกไปตี' : 'เดินไป'}{map.byId[target].name}</b><span>{good.length ? `ใช้เวลา ${dur(Math.max(...good.map((r) => (r.ok ? r.value.minutes : 0))))}` : bad && !bad.ok ? bad.error : ''}</span></div>
-    {good.length > 0 && <button className="main" onClick={async () => { await Promise.all(armies.map((id) => send({ type: 'moveArmy', armyId: id, target }))); setTarget(undefined); }}>{attack ? 'ยกทัพ' : 'เดินทัพ'}</button>}
+    {attack && odds && <Odds f={odds} />}
+    {good.length > 0 && <button data-guide="move" className="main" onClick={async () => { await Promise.all(armies.map((id) => send({ type: 'moveArmy', armyId: id, target }))); setTarget(undefined); }}>{attack ? 'ยกทัพ' : 'เดินทัพ'}</button>}
     <button onClick={() => pickProvince(target)}>ดูเมือง</button><button onClick={() => setTarget(undefined)}>ยกเลิก</button></div>;
+}
+/** โอกาสชนะและเหตุผล ก่อนกดยกทัพ */
+function Odds({ f }: { f: Forecast }) {
+  const w = oddsWord(f), lost = Math.round((1 - f.left) * 100);
+  return <div className="odds" role="status"><p><b className={w.tone}>{w.text}</b>{!f.empty && <span>{f.chance > 0 ? `ถ้าชนะ เสียทัพราว ${lost}%` : 'เพิ่มทหารก่อน'}</span>}</p>{f.notes.slice(0, 2).map((n) => <small key={n}>{NOTE[n]}</small>)}</div>;
 }

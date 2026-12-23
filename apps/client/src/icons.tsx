@@ -14,6 +14,7 @@ const res: Record<ResourceKey | 'manpower' | 'points', ReactNode> = {
 };
 export const Res = ({ k, size }: { k: keyof typeof res; size?: number }) => <I size={size}>{res[k]}</I>;
 const nav = {
+  guide: <><circle cx="12" cy="12" r="9" /><path d="M9.300 9.500a2.700 2.700 0 1 1 4 2.400c-.9.5-1.300 1-1.300 2.100M12 17v.3" /></>,
   research: <path d="M3 7l9-3 9 3v11l-9 3-9-3zM12 4v17M6 10l3 1M6 13.500l3 1M15 11l3-1M15 14.500l3-1" />,
   diplomacy: <path d="M4 5h11v9H9l-3 3v-3H4zM18 9h2v8h-2v3l-3-3h-4v-1" />,
   trade: <path d="M3 16h18l-2.500 4h-13zM11 16V3c4 1 6 5 6 9h-6M8.500 13c-1.500-2-1.500-5 0-8" />,

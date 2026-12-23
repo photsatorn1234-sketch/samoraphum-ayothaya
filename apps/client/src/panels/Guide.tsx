@@ -1,0 +1,46 @@
+import { useEffect, useRef, type ReactNode } from 'react';
+import { B, BUILDINGS, RESEARCH, UNITS, pointsToWin, th, toGameDay, victoryShare, type BuildingKey, type ResourceKey, type UnitClass, type UnitKey } from 'shared';
+import { Res } from '../icons.tsx';
+import { map, useGame } from '../store.ts';
+import { Panel, Price, useView } from '../ui.tsx';
+
+const CLS: Record<UnitClass, string> = { infantry: 'ทหารราบ', ranged: 'พลยิง', cavalry: 'ม้า', elephant: 'ช้าง', artillery: 'ปืนใหญ่', boat: 'เรือ', leader: 'แม่ทัพ' };
+const called = (k: UnitClass | UnitKey) => (k in UNITS ? th.unit[k as UnitKey] : CLS[k as UnitClass]);
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+/** หน่วยรบ: ต้องมีอะไรก่อน เก่งกับใคร และแพ้ทางใคร อ่านจาก balance โดยตรง */
+function Units({ boats }: { boats?: boolean }) {
+  return <ul className="plain unitbook">{(Object.keys(UNITS) as UnitKey[]).filter((k) => (UNITS[k].cls === 'boat') === !!boats).map((k) => {
+    const d = UNITS[k], fear = (Object.keys(UNITS) as UnitKey[]).filter((x) => UNITS[x].bonuses.some((b) => b.vs === k || b.vs === d.cls)), need = [...(Object.keys(d.requires.buildings) as BuildingKey[]).map((b) => `${th.building[b]} ${d.requires.buildings[b]}`), ...(d.requires.research ? [`ตำรา${th.research[d.requires.research]}`] : [])];
+    return <li key={k}><div className="cardhead"><b>{th.unit[k]}</b>{d.hp > 0 && <small>โจมตี {d.atk} ป้องกัน {d.def} HP {d.hp}</small>}</div><p>{th.unitDesc[k]}</p>
+      <small>{d.bonuses.length > 0 && <span className="pos">ข่ม{d.bonuses.map((b) => `${called(b.vs)}${b.when === 'def' ? ' (ตอนรับ)' : ''}`).join(' ')}</span>}{fear.length > 0 && <span className="neg">ระวัง{fear.map((x) => th.unit[x]).join(' ')}</span>}<span>ต้องมี {need.join(' และ ')}</span></small></li>;
+  })}</ul>;
+}
+const FROM: [ResourceKey, string][] = [['rice', 'นาข้าวในที่ลุ่ม เพิ่มด้วยทำนบและสะพานปลา ใช้เลี้ยงทหารทุกวัน'], ['timber', 'เมืองป่า เพิ่มด้วยโรงเลื่อย ใช้ก่อสร้างและต่อเรือ'], ['iron', 'เมืองที่มีเหล็ก เพิ่มด้วยบ่อเหล็กและโรงตีเหล็ก ใช้ทำดาบและปืน'], ['coin', 'ภาษีทุกเมือง เพิ่มด้วยตลาดและขนอน ใช้เกือบทุกอย่าง'], ['gunpowder', 'โรงดินปืนหรือซื้อจากพ่อค้าต่างชาติ ใช้กับปืนและเรือรบ'], ['elephant', 'เพนียดในเมืองป่า ใช้เกณฑ์ช้างศึก'], ['forestGoods', 'เมืองป่าและเมืองเขา ขายพ่อค้าต่างชาติได้ราคาดี']];
+const Do = ({ items }: { items: ReactNode[] }) => <ul className="do">{items.map((x, i) => <li key={i}>{x}</li>)}</ul>;
+
+/** หัวข้อคู่มือ รหัสตรงกับ topic ของคำแนะนำ */
+const TOPICS: [string, string, () => ReactNode][] = [
+  ['goal', 'ชนะอย่างไร', () => <><Do items={[
+    `แต่ละเมืองมีคะแนน เมืองหลวงมากที่สุด ใครถึงเกณฑ์ก่อนครองแผ่นดิน เริ่มที่ ${pct(victoryShare(1))} ของทั้งแผนที่`,
+    `หลังวันที่ ${B.victory.easeFrom} เกณฑ์ลดลงทุกวัน จึงควรขยายเรื่อย ๆ ไม่ต้องรีบเสี่ยง`, `ถ้าไม่มีใครถึง คนที่คะแนนนำเมื่อจบวันที่ ${B.victory.lastDay} ชนะ`,
+    `สหพันธมิตรรวมกันได้ ${B.diplomacy.coalitionMax} อาณาจักรและชนะร่วมกัน แต่ใช้คะแนนมากกว่า`, 'เสียเมืองทั้งหมดคือแพ้ เก็บทัพไว้เฝ้าเมืองหลวงเสมอ']} /><p className="tip">แผนที่แนะนำ: วันที่ 1 ถึง 10 ยึดเมืองอิสระและลงทุนทำกิน วันที่ 10 ถึง 20 สร้างทัพใหญ่และผูกมิตร หลังจากนั้นเลือกเพื่อนบ้านที่อ่อนที่สุดทีละราย</p></>],
+  ['control', 'บังคับแผนที่และเวลา', () => <Do items={['แตะเมืองเพื่อดูข้อมูล แตะธงทัพแล้วแตะเมืองปลายทางเพื่อสั่งเดิน', 'ลากเพื่อเลื่อน ล้อเมาส์หรือสองนิ้วเพื่อซูม', 'เมาส์: คลิกขวาที่เมืองเพื่อสั่งเดินทันที กด Shift แล้วลากเพื่อเลือกหลายทัพ', 'ปุ่มเวลาอยู่มุมล่างขวา หยุดคิดได้ทุกเมื่อ สั่งงานตอนหยุดได้ แป้นเว้นวรรคคือหยุดหรือเดิน', 'ทุกแถบย่อได้ด้วยลูกศร หรือกดย่อทั้งหมดมุมบนขวา', 'เกมบันทึกให้เองในเครื่องนี้']} />],
+  ['stock', 'ทรัพยากร', () => <><ul className="plain">{FROM.map(([k, t]) => <li key={k} className="from"><Res k={k} size={20} /><span><b>{th.resource[k]}</b> {t}</span></li>)}</ul><Do items={['เลขเล็กใต้ทรัพยากรคือได้หรือเสียต่อวัน สีแดงคือติดลบ', 'คลังมีเพดาน ส่วนเกินทิ้งเปล่า ยิ่งมีเมืองมากเพดานยิ่งสูง', 'ข้าวหมด ทหารอดตายและขวัญทัพตก เงินหมด สิ่งก่อสร้างที่มีค่าบำรุงหยุดทำงาน']} /></>],
+  ['city', 'ขวัญเมืองและกบฏ', () => <><p>ขวัญยิ่งสูง เมืองยิ่งผลิตมาก ถ้าต่ำกว่า {B.morale.rebelBelow} มีโอกาสเกิดกบฏทุกวัน</p><Do items={[`เพิ่มขวัญ: วัด (+${B.morale.temple} ต่อระดับ) กำแพง ทัพประจำเมือง และอยู่ใกล้เมืองหลวง`, 'ลดขวัญ: ข้าศึกอยู่ใกล้ รบหลายศึก ข้าวหรือเงินขาด เพิ่งถูกยึด ถูกจารชนปลุกปั่น', `เมืองที่เพิ่งยึดเริ่มที่ ${B.morale.afterCapture} และผลิตได้ ${pct(B.economy.occupiedOutput)}`, 'กดที่แถบขวัญในหน้าเมืองเพื่อดูว่าอะไรดันหรือฉุดอยู่']} /></>],
+  ['build', 'สิ่งก่อสร้าง', () => <><p>แต่ละเมืองสร้างได้ทีละอย่าง ยกระดับซ้ำได้ ยิ่งสูงยิ่งแพง</p>{(Object.keys(th.buildingGroup) as (keyof typeof th.buildingGroup)[]).map((g) => <div key={g}><h4>{th.buildingGroup[g]}</h4><ul className="plain">{(Object.keys(BUILDINGS) as BuildingKey[]).filter((k) => BUILDINGS[k].group === g).map((k) => <li key={k} className="def"><b>{th.building[k]}</b><span>{th.buildingDesc[k]}</span><Price cost={BUILDINGS[k].baseCost} /></li>)}</ul></div>)}</>],
+  ['units', 'ทหารและการแก้ทาง', () => <><p>ผสมหลายชนิด อย่าใช้ชนิดเดียวล้วน ชนิดเดียวกันเกิน 8 กองในทัพจะออกแรงได้ครึ่งเดียว เกิน 20 เหลือหนึ่งในห้า</p><Units /></>],
+  ['battle', 'การรบและยึดเมือง', () => <Do items={['ก่อนยกทัพ เกมจำลองศึกให้ บอกโอกาสชนะและสิ่งที่ควรระวัง เมืองในหมอกเป็นการคาดคะเน', 'รบกันชั่วโมงละรอบ พลธนู ปืน และปืนใหญ่ยิงก่อนในรอบแรก', `กำแพงลดความเสียหายฝ่ายรับ ${pct(B.combat.wallPerLevel)} ต่อระดับ ปืนใหญ่พังกำแพงได้ ภูเขาทำให้ฝ่ายรับแรงขึ้น`, `ชนะแล้วต้องอยู่ในเมือง ${B.combat.captureHours} ชั่วโมงจึงยึดได้ เมืองหลวงใช้ ${B.combat.capitalCaptureHours} ชั่วโมง`, 'รวมทัพก่อนบุก ทัพที่ไปถึงทีละกองจะแพ้ทีละกอง', 'ท่าทีถอยเมื่อเหลือ 30% ช่วยรักษาทัพไว้สู้ใหม่', `พักในเมืองเรา ขวัญทัพฟื้นวันละ ${B.army.restMorale} โรงหมอช่วยรักษาทหารที่เสียไป`, 'ตีเมืองของอาณาจักรอื่นต้องประกาศสงครามก่อน เมืองอิสระตีได้เลย']} />],
+  ['navy', 'ทัพเรือ', () => <><Do items={['ต่อเรือในเมืองริมน้ำที่มีอู่ รวมทัพบกกับเรือในเมืองเดียวกันเพื่อลงเรือ', 'เรือแซและแพไฟไปได้เฉพาะลำน้ำ เรือกราบขึ้นไปจึงออกทะเลได้', 'ฝ่ายรับที่มีเรือจะออกมาขวาง ต้องชนะบนน้ำก่อนจึงขึ้นบกได้', 'เรือจมจนบรรทุกไม่พอ ทหารส่วนเกินจมไปด้วย', 'จอดเรือรบในน่านน้ำติดเมืองข้าศึกเพื่อปิดปากน้ำ รายได้ทางน้ำของเขาจะหยุด', 'กันได้ด้วยป้อมปืนริมน้ำและกองเรือของเราเอง']} /><Units boats /></>],
+  ['season', 'ฤดูกาล', () => <Do items={[<><b>{th.season.dry}</b> เดินทัพสะดวกที่สุด เหมาะกับการบุก ข้าวได้เพิ่มช่วงเก็บเกี่ยว</>, <><b>{th.season.earlyRain}</b> ป่าและเขาเดินช้าลง</>, <><b>{th.season.flood}</b> ทัพบกในที่ลุ่มช้าลงครึ่งหนึ่งและเสียกำลังทุกวัน ฝ่ายบุกอ่อนลง 30% เรือเร็วขึ้นครึ่งเท่า</>, 'หนึ่งวันในเกมคือหนึ่งเดือน ครบ 12 วันวนใหม่ ดูเดือนที่มุมบนซ้าย']} />],
+  ['learn', 'ตำรา', () => <><p>เรียนได้ทีละเล่ม ผลอยู่ถาวร วัดช่วยให้เรียนเร็วขึ้น ขั้น 2 3 4 เปิดวันที่ {RESEARCH.matchlock.unlockDay} {RESEARCH.gunElephant.unlockDay} {RESEARCH.siegeCannon.unlockDay}</p><Do items={['เริ่มด้วยเหมืองฝาย ข้าวเพิ่มทุกเมือง', 'อยากรุกบก: ปืนไฟ แล้วต่อด้วยช้างติดปืนและปืนใหญ่', 'อยู่ติดทะเล: เรือกราบ แล้วป้อมปราการใหม่เพื่อต่อกำปั่นปืน', 'ยึดเมืองมาเยอะ: หัวเมือง เมืองที่ยึดผลิตมากขึ้นและกบฏน้อยลง']} /></>],
+  ['talk', 'การทูต', () => <Do items={[`เพื่อนบ้านเริ่มเกมด้วยสัญญาพักรบถึงราววันที่ ${B.diplomacy.startTruce}`, 'ขอผ่านแดนให้ทัพเดินข้ามเมืองเขาได้ แบ่งปันข่าวสารทำให้เห็นเมืองของกันและกัน', 'ทำลายสัญญามิตร ขวัญทุกเมืองของคุณตก และอาณาจักรอื่นไว้ใจน้อยลง', `ประเทศราชส่งบรรณาการ ${pct(B.diplomacy.tribute)} ของผลผลิต`, `เมืองอิสระยอมเป็นประเทศราชได้ ถ้าทัพใกล้เมืองมากกว่า ${B.diplomacy.freeCityPowerRatio} เท่า หรือส่งเงินกำนัล ${B.diplomacy.freeCityGift}`, 'ของกำนัลช่วยให้เขาไว้ใจและตอบรับข้อเสนอง่ายขึ้น']} />],
+  ['trade', 'การค้า', () => <Do items={['ตลาดกลาง: ตั้งราคาซื้อขายกับอาณาจักรที่ไม่ได้รบกัน', 'พ่อค้าที่ท่าเรือ: ต้องมีขนอน หรือตลาดในเมืองชายฝั่ง ซื้อขายได้ทันที', 'เรือสำเภา: ได้ราคาดีที่สุด แต่ถูกดักปล้นกลางทะเลได้', 'ขายทีละมากราคาจะตก แบ่งขายหลายวันได้มากกว่า', 'ของป่าขายต่างชาติได้ราคาดีสุด ส่วนดินปืนและเหล็กหาซื้อได้จากต่างชาติ']} />],
+  ['spy', 'จารชน', () => <><p>จ้างคนละ {B.spy.cost} เงิน ค่าจ้างวันละ {B.spy.wage} ภารกิจใช้ {B.spy.missionHours} ชั่วโมง ยิ่งทำสำเร็จฝีมือยิ่งดี</p><ul className="plain">{(Object.keys(th.mission) as (keyof typeof th.mission)[]).map((k) => <li key={k} className="def"><b>{th.mission[k]}</b><span>{th.missionDesc[k]}</span></li>)}</ul><Do items={['วางไว้ในเมืองตัวเองเพื่อต่อต้านจารชน ด่านช่วยจับได้ง่ายขึ้น']} /></>],
+];
+/** คู่มือเปิดอ่านได้ตลอด คำแนะนำพามาเปิดหัวข้อที่เกี่ยวข้องให้เอง */
+export function GuidePanel() {
+  const v = useView(), topic = useGame((s) => s.topic), set = useGame.getState().set, body = useRef<HTMLDivElement>(null), day = toGameDay(v.time);
+  useEffect(() => { if (topic) body.current?.querySelector(`#guide-${topic}`)?.scrollIntoView({ block: 'start' }); }, [topic]);
+  return <Panel wide title="คู่มือ" sub={`วันที่ ${day} ต้องได้ ${pointsToWin(map, day)} คะแนน คุณมี ${v.players[v.me].points}`} onClose={() => { set({ topic: undefined }); useGame.getState().open(undefined); }}>
+    <div className="book-list" ref={body}>{TOPICS.map(([id, name, Body]) => <section key={id} id={`guide-${id}`}><h3><button aria-expanded={topic === id} onClick={() => set({ topic: topic === id ? undefined : id })}>{name}</button></h3>{topic === id && <div className="topic"><Body /></div>}</section>)}</div></Panel>;
+}
