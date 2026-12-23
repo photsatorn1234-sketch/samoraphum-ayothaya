@@ -77,6 +77,10 @@ describe('รอบสั้น', () => {
     expect(s.players['ai-nst'].stock.rice).toBeGreaterThan(n.players['ai-nst'].stock.rice);
     const at = (x: g.GameState, d: number) => g.canResearch({ ...x, time: (d - 1) * D }, 'ai-pat', 'canals'); expect(at(s, 2).ok).toBe(true); expect(at(n, 2).ok).toBe(false);
   });
+  it('นครศรีธรรมราชเริ่มพร้อมกองเรือทั้งสองโหมด และรอบสั้นได้ทัพเสริมมากกว่ารอบเต็ม', () => {
+    const count = (pace: g.Pace | undefined, k: g.UnitKey) => Object.values(g.newGame(full, 3, [], 'normal', pace).armies).filter((a) => a.owner === 'ai-nst').flatMap((a) => a.groups).filter((x) => x.key === k).reduce((n, x) => n + x.count, 0);
+    expect(count(undefined, 'warGalley')).toBe(3); expect(count('short', 'warGalley')).toBe(3); expect(count('short', 'swordsman')).toBeGreaterThan(count(undefined, 'swordsman'));
+  });
   it('AI เล่นจบภายในวันที่ 25 และเล่นซ้ำได้ผลเดิม', () => { const run = () => g.advance(g.newGame(full, 9, [], 'normal', 'short'), full, 30 * D), a = run(); expect(a.result!.day).toBeLessThanOrEqual(25); expect(a.result!.day).toBeGreaterThan(10); expect(run().result).toEqual(a.result); }, 60000);
   it('เหรียญที่ผูกกับรอบเต็มไม่ได้จากรอบสั้น', () => {
     const v = g.viewFor(g.newGame(full, 3, [], 'normal', 'short'), full, 'ai-pat'), done = (id: string, pace?: g.Pace) => g.featDone(g.FEATS.find((f) => f.id === id)!, { ...v, pace, result: { winners: ['ai-pat'], reason: 'solo', day: 18, ranking: [] } }, full);
