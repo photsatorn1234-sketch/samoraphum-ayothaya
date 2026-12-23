@@ -6,3 +6,6 @@ playwright-report
 .vercel
 *.csv
 .env
+apps/server/data
+test-results
+playwright-report

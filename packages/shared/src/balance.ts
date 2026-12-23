@@ -28,7 +28,7 @@ const u = (d: Omit<UnitDef, 'manpower' | 'bonuses'> & Partial<Pick<UnitDef, 'man
 
 export const UNITS: Record<UnitKey, UnitDef> = {
   // เอกสารให้ ×1.5 แต่ค่านั้นไพร่ราบยังแพ้ม้าจำนวนเท่ากัน จึงใช้ ×2.2 ให้ตรงหลัก "หอกข่มม้า"
-  levy: u({ key: 'levy', cls: 'infantry', cost: { rice: 30, coin: 20 }, hours: 6, upkeep: { rice: 3 }, hp: 20, atk: 3, def: 4, speedKmh: 4, requires: { buildings: { barracks: 1 } }, bonuses: [{ vs: 'cavalry', mult: 2.2, when: 'def' }] }),
+  levy: u({ key: 'levy', cls: 'infantry', cost: { rice: 30, coin: 20 }, hours: 6, upkeep: { rice: 3 }, hp: 20, atk: 2, def: 4, speedKmh: 4, requires: { buildings: { barracks: 1 } }, bonuses: [{ vs: 'cavalry', mult: 2.2, when: 'def' }] }),
   swordsman: u({ key: 'swordsman', cls: 'infantry', cost: { rice: 40, iron: 20, coin: 50 }, hours: 10, upkeep: { rice: 4, coin: 2 }, hp: 25, atk: 6, def: 5, speedKmh: 4, requires: { buildings: { barracks: 2, smithy: 1 } }, siegeAtkMult: 1.2 }),
   archer: u({ key: 'archer', cls: 'ranged', cost: { rice: 30, timber: 20, coin: 40 }, hours: 8, upkeep: { rice: 3, coin: 1 }, hp: 15, atk: 5, def: 2, speedKmh: 4, requires: { buildings: { barracks: 2 } }, firstStrike: true }),
   musketeer: u({ key: 'musketeer', cls: 'ranged', cost: { rice: 40, iron: 20, gunpowder: 20, coin: 80 }, hours: 12, upkeep: { rice: 3, coin: 3, gunpowder: 1 }, hp: 18, atk: 9, def: 3, speedKmh: 4, requires: { buildings: { barracks: 3, powderWorks: 1 }, research: 'matchlock' }, firstStrike: true, gun: true }),
@@ -51,11 +51,11 @@ export const KINGDOMS: Record<KingdomId, { effects: Effect[]; color: string; sta
   ayu: { effects: [m('production.coin', 1.1)], color: '#b3352b', startBuildings: { walls: 3 } },
   hon: { effects: [m('manpower', 1.15)], color: '#c98a1d', startBuildings: { shipyard: 1 } },
   ava: { effects: [m('production.iron', 1.2), m('combat.mountain', 1.15)], color: '#6d3f86' },
-  lan: { effects: [m('production.timber', 1.15), m('buildTime.temple', 0.75)], color: '#2f7d5b' },
+  lan: { effects: [m('production.timber', 1.15), m('production.rice', 1.15), m('buildTime.temple', 0.75)], color: '#2f7d5b' },
   lxg: { effects: [m('production.elephant', 1.25)], color: '#2d68a8' },
-  kam: { effects: [m('production.rice', 1.15), m('cost.raftBoat', 0.8)], color: '#a8552a' },
+  kam: { effects: [m('production.rice', 1.08), m('cost.raftBoat', 0.8)], color: '#a8552a' },
   nst: { effects: [m('production.forestGoods', 1.2)], color: '#1f8a94', startBuildings: { market: 1 } },
-  pat: { effects: [m('foreign.price', 1.15)], color: '#8c2f5c', startBuildings: { market: 1 } },
+  pat: { effects: [m('foreign.price', 1.15), m('production.coin', 1.2), m('manpower', 1.2)], color: '#8c2f5c', startBuildings: { market: 1, walls: 3 } },
 };
 
 const r = (key: ResearchKey, branch: ResearchBranch, tier: 1 | 2 | 3 | 4, effects: Effect[]): ResearchDef =>

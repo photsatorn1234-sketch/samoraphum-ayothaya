@@ -1,5 +1,5 @@
 /** AI เห็นแค่ PlayerView ของตัวเอง และคืนเป็นคำสั่งแบบเดียวกับผู้เล่น จึงโกงไม่ได้ */
-import { B } from '../balance.ts';
+import { B, BUILDINGS } from '../balance.ts';
 import { toGameDay } from '../time.ts';
 import type { Rng } from '../rng.ts';
 import { createRng } from '../rng.ts';
@@ -135,9 +135,23 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
       const up = armyUpkeep(a), total = unitCount(a), biggest = a.groups.filter((g) => g.key !== 'general').sort((x, y) => y.count - x.count)[0];
       if (total <= 3 || !biggest) { out.push({ type: 'disbandArmy', armyId: a.id }); idle.splice(idle.indexOf(a), 1); for (const k of short) need[k] -= up[k] ?? 0; }
     }
+    // ยังขาดอยู่: พักสิ่งก่อสร้างที่กินของที่ขาด
+    for (const p of own) for (const k of Object.keys(p.buildings) as BuildingKey[]) {
+      if (k === 'palace' || !p.buildings[k] || p.disabled?.includes(k)) continue;
+      const eats = short.filter((r) => need[r] > 0 && (BUILDINGS[k].upkeep[r] ?? 0) > 0);
+      if (!eats.length || (k === 'market' && !eats.includes('rice'))) continue;
+      out.push({ type: 'toggleBuilding', provinceId: p.id, building: k });
+      for (const r of eats) need[r] -= BUILDINGS[k].upkeep[r]! * p.buildings[k]!;
+    }
+    // ทัพที่กำลังเดินให้หยุดที่เมืองถัดไป รอบหน้าจะได้ปลดได้
+    if (!idle.length && short.some((k) => need[k] > 0)) for (const a of armies) if (a.leg && a.path.length) out.push({ type: 'cancelMove', armyId: a.id });
     // ไม่มีกองเล็กให้ปลดแล้ว: ตัดกำลังทัพใหญ่บางส่วน
     const big = idle.at(-1);
     if (big && short.some((k) => need[k] > 0)) { out.push({ type: 'disbandArmy', armyId: big.id }); idle.pop(); }
+  }
+  else if (inc.net.rice > 15 && inc.net.coin > 15) {
+    const off = own.find((p) => p.disabled?.length);
+    if (off) out.push({ type: 'toggleBuilding', provinceId: off.id, building: off.disabled![0] });
   }
   const busy = new Set<string>(), at: Record<string, Army[]> = {};
   for (const a of idle) (at[a.at] ??= []).push(a);

@@ -1,5 +1,5 @@
 /** ลูปจำลอง: รับ state เดิม + เวลา + คำสั่ง แล้วคืน state ใหม่ ไม่อ่านนาฬิกาเครื่อง ไม่สุ่มนอก rng ใน state */
-import { B, KINGDOMS } from '../balance.ts';
+import { B, KINGDOMS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { createRng } from '../rng.ts';
 import { DAY, HOUR, season, toGameDay } from '../time.ts';
@@ -50,7 +50,7 @@ registerHandler('day', (sim) => {
     if (p.owner || def.terrain === 'sea') continue;
     const g = armiesAt(s, p.id).find((a) => a.owner === NEUTRAL), n = g?.groups.reduce((k, x) => k + x.count, 0) ?? 0;
     if (!s.battles[p.id] && !p.capture && n < B.start.freeGarrisonPerPoint[Math.min(5, def.points)] * 2 && rng() < 0.15) {
-      if (g) { const l = g.groups.find((x) => x.key === 'levy'); if (l) { l.count++; l.hpPool += 20; } else g.groups.push(...mkGroups({ levy: 1 })); }
+      if (g) { const l = g.groups.find((x) => x.key === 'levy'); if (l) { l.count++; l.hpPool += UNITS.levy.hp; } else g.groups.push(...mkGroups({ levy: 1 })); }
       else createArmy(s, NEUTRAL, p.id, mkGroups({ levy: 1 }));
     }
   }
@@ -88,6 +88,7 @@ const close = (sim: Sim) => { sim.s.rng = sim.rng.state; return sim.s; };
 /** เดินเวลาไปถึง to โดยประมวลเหตุการณ์ที่ค้างทีละตัวตามลำดับ ไม่ข้าม */
 export function advance(state: GameState, m: MapIndex, to: number, onEvent?: (e: ScheduledEvent, s: GameState) => void): GameState {
   if (to <= state.time || state.result) return state;
+  if (!state.events.length || state.events[0].at > to) return { ...state, time: to };
   const sim = open(state, m), { s } = sim;
   while (s.events.length && s.events[0].at <= to && !s.result) {
     const e = s.events.shift()!;
