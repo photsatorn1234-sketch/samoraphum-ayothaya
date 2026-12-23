@@ -163,6 +163,8 @@ test('เสียงดังในเกม ปิดได้จากแถ�
   await p.getByRole('slider', { name: 'ดนตรี' }).fill('0'); await p.getByRole('slider', { name: 'เสียงธรรมชาติ' }).fill('0');
   await expect.poll(peak, { timeout: 15000 }).toBeLessThan(0.0005);
   await p.screenshot({ path: info.outputPath('sound.png') }); await noOverflow(p);
+  const when = await p.locator('.season').boundingBox(), mute = await p.getByRole('button', { name: 'ปิดเสียงทั้งหมด' }).boundingBox();
+  expect(when!.x + when!.width <= mute!.x).toBe(true);
   await p.evaluate(async () => (await import('/src/sound.ts' as string)).play('gong')); expect(await peak()).toBeGreaterThan(0.005);
   await p.reload(); await begin(p); await gear.click(); await expect(p.getByRole('slider', { name: 'ดนตรี' })).toHaveValue('0');
   expect(errs).toEqual([]);
