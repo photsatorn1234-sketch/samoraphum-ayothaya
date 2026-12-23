@@ -2,6 +2,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { CAST, CHAPTERS, TALE_TEXT, TALE_TITLE, chapterOf, heroFell, leaderLevel, questProgress, questReward, questText, outcomeText, taleGoals, taleStars, toGameDay, type Difficulty, type Line, type Speaker, type TaleGoal } from 'shared';
 import { Nav } from './icons.tsx';
+import { AccountBar } from './Account.tsx';
+import { keepLocal, takeCloud, useAccount } from './net/account.ts';
 import { readSave, type Save } from './net/save.ts';
 import { map, useGame } from './store.ts';
 import { cleared, heroFor, unlocked } from './tale.ts';
@@ -72,11 +74,13 @@ export function TaleEnd() {
 /** หน้าเลือกด่านบนหน้าแรก */
 export function Chapters() {
   const { tale, medals, opening, openError } = useGame(), { solo } = useGame.getState(), [diff, setDiff] = useState<Difficulty>('easy'), [save, setSave] = useState<Save>();
-  useEffect(() => { void Promise.resolve(useGame.getState().closing).then(() => readSave('tale')).then(setSave); }, []);
-  return <><h2>{TALE_TITLE} เล่มหนึ่ง</h2><p className="tip">ห้าด่านต่อเนื่องกัน แม่ทัพคู่ใจตามไปทุกด่านพร้อมประสบการณ์ที่สะสมไว้</p>
-    {save?.state.tale && <button className="resume" disabled={opening} onClick={() => void solo('load-tale')}><b>เล่นต่อ</b><span>{TALE_TEXT[save.state.tale.id].name} วันที่ {toGameDay(save.state.time)}</span></button>}
+  const other = useAccount((s) => s.other.tale), again = () => void Promise.resolve(useGame.getState().closing).then(() => readSave('tale')).then(setSave);
+  useEffect(again, []);
+  return <><AccountBar onChange={again} /><h2>{TALE_TITLE} เล่มหนึ่ง</h2><p className="tip">ห้าด่านต่อเนื่องกัน แม่ทัพคู่ใจตามไปทุกด่านพร้อมประสบการณ์ที่สะสมไว้</p>
+    {other && <><p className="tip">เครื่องนี้กับบัญชีเล่นค้างไว้คนละที่ เลือกอันที่จะเก็บ อีกอันจะถูกแทนที่</p>{other.info ? <button className="resume" disabled={opening} onClick={() => void takeCloud('tale').then((ok) => (ok ? solo('load-tale') : undefined))}><b>เล่นด่านในบัญชี</b><span>{TALE_TEXT[other.info.chapter!].name} วันที่ {other.info.day}</span></button> : <button className="resume" onClick={() => void takeCloud('tale').then(again)}><b>ลบด่านที่ค้างในเครื่องนี้</b><span>ด่านนี้จบไปแล้วบนเครื่องอื่น</span></button>}</>}
+    {save?.state.tale && <button className="resume" disabled={opening} onClick={() => { keepLocal('tale'); void solo('load-tale'); }}><b>{other ? 'เล่นด่านในเครื่องนี้' : 'เล่นต่อ'}</b><span>{TALE_TEXT[save.state.tale.id].name} วันที่ {toGameDay(save.state.time)}</span></button>}
     {openError && <p className="warn" role="alert">{openError}</p>}
     <h2>ความเก่งของข้าศึก</h2><div className="seg">{([['easy', 'ง่าย'], ['normal', 'ปานกลาง'], ['hard', 'ยาก']] as const).map(([d, l]) => <button key={d} aria-pressed={d === diff} onClick={() => setDiff(d)}>{l}</button>)}</div>
-    <ol className="chapters">{CHAPTERS.map((c, i) => { const t = TALE_TEXT[c.id], ok = unlocked(c.id, tale, medals), done = cleared(c.id, tale, medals), h = heroFor(c.id, tale).hero; return <li key={c.id}><button disabled={!ok || opening} onClick={() => void solo({ tale: c.id, difficulty: diff })}><b>{i + 1}</b><span><strong>{ok ? t.name : 'ยังไม่เปิด'}</strong><small>{ok ? t.tease : `ผ่านด่าน ${i} ก่อน`}</small>{ok && h && <small className="pos">{h.name} ขั้น {leaderLevel(h)} ชนะมา {h.wins} ศึก</small>}</span>{done && <Stars n={tale[c.id]?.stars ?? 1} />}</button></li>; })}</ol>
-    <p className="tip">ดาวและแม่ทัพเก็บในเครื่องนี้ ถ้าเข้าสู่ระบบจะตามไปทุกเครื่อง เกมรอบปกติของคุณไม่ถูกแทนที่</p></>;
+    <ol className="chapters">{CHAPTERS.map((c, i) => { const t = TALE_TEXT[c.id], ok = unlocked(c.id, tale, medals), done = cleared(c.id, tale, medals), h = heroFor(c.id, tale).hero; return <li key={c.id}><button disabled={!ok || opening} onClick={() => { keepLocal('tale'); void solo({ tale: c.id, difficulty: diff }); }}><b>{i + 1}</b><span><strong>{ok ? t.name : 'ยังไม่เปิด'}</strong><small>{ok ? t.tease : `ผ่านด่าน ${i} ก่อน`}</small>{ok && h && <small className="pos">{h.name} ขั้น {leaderLevel(h)} ชนะมา {h.wins} ศึก</small>}</span>{done && <Stars n={tale[c.id]?.stars ?? 1} />}</button></li>; })}</ol>
+    <p className="tip">ดาว แม่ทัพ และด่านที่เล่นค้างเก็บในเครื่องนี้ ถ้าเข้าสู่ระบบจะตามไปทุกเครื่อง เริ่มด่านใหม่จะแทนที่ด่านที่ค้าง เกมรอบปกติของคุณไม่ถูกแทนที่</p></>;
 }

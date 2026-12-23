@@ -430,3 +430,22 @@ test('บัญชี: ดาวและแม่ทัพจากเนื้
   await q.evaluate(() => (window as unknown as W).game.getState().leave()); await q.locator('.account button').click(); await q.locator('.accountbox').getByRole('button', { name: 'ออกจากระบบ' }).click(); await expect(q.locator('.accountbox')).toHaveCount(0); expect(await q.evaluate(() => localStorage.getItem('samo-tale'))).toBe('{}');
   expect(errs).toEqual([]); expect(errs2).toEqual([]); await c2.close();
 });
+test('บัญชี: ด่านที่เล่นค้างตามไปอีกเครื่อง ไม่ปนกับรอบปกติ ชนกันแล้วให้เลือก และเริ่มใหม่แล้วแทนที่ทุกเครื่อง', async ({ page: p, browser }, info) => {
+  test.setTimeout(120000); p.setDefaultTimeout(15000); const errs = watch(p), name = `ด่าน${info.project.name}${(Date.now() + 2e7) % 1e8}`, pass = 'รหัสลับยาวๆ', d = p.locator('.accountbox');
+  const story = (q: Page) => q.getByRole('button', { name: 'เนื้อเรื่อง' }).click(), home = (q: Page) => q.evaluate(() => (window as unknown as W).game.getState().leave()), up = (q: Page) => q.waitForResponse((r) => r.url().endsWith('/account/tale-save') && r.request().method() === 'POST' && r.ok());
+  const until = async (q: Page, m: number) => { await expect(q.locator('canvas')).toBeVisible({ timeout: 30000 }); for (let i = 0; i < 9 && (await st(q, 'g.view.time')) < m; i++) { while (await q.locator('.talk').count()) { await q.locator('.talk .main').click(); await q.waitForTimeout(150); } await q.evaluate(() => (window as unknown as W).game.getState().skipAhead()); await expect.poll(() => st(q, `g.skip === undefined || g.view.time >= ${m}`), { timeout: 20000 }).toBe(true); } await q.evaluate(() => (window as unknown as W).game.getState().setSpeed(0)); return st(q, 'g.view.time'); };
+  await p.goto('/'); await p.locator('.account button').click(); await p.getByRole('button', { name: /สมัครเลย/ }).click(); await d.locator('[name=username]').fill(name); await d.locator('[name=password]').fill(pass); await d.locator('form .main').click(); await d.getByRole('checkbox', { name: 'เก็บรหัสไว้แล้ว' }).check(); await d.getByRole('button', { name: 'เสร็จแล้ว' }).click();
+  await story(p); await p.locator('.chapters button').first().click(); const t1 = await until(p, 200); let sent = up(p); await home(p); await sent;
+  // เครื่องที่สองได้ด่านที่ค้าง ณ เวลาเดิม และไม่มีเกมรอบปกติโผล่มา
+  const c2 = await browser.newContext(), q = await c2.newPage(), errs2 = watch(q); q.setDefaultTimeout(15000); await q.goto('/'); await signIn(q, name, pass); await expect(q.locator('.account b')).toHaveText(name); await expect(q.locator('.resume')).toHaveCount(0); await story(q); await noOverflow(q);
+  await q.getByRole('button', { name: /เล่นต่อ.*ไฟเหนือลำน้ำแคว/ }).click(); await expect(q.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(q, 'g.view.time')).toBeGreaterThanOrEqual(t1 as number); expect(await st(q, 'g.view.time')).toBeLessThan((t1 as number) + 60);
+  await until(q, 1500); sent = up(q); await home(q); await sent;
+  // เครื่องแรกเล่นต่อแบบไม่มีเน็ต แล้วกลับมา: ต้องให้เลือก
+  await p.route('**/api/**', (r) => r.abort()); await story(p); await p.getByRole('button', { name: /เล่นต่อ.*ไฟเหนือ/ }).click(); await until(p, 400); await home(p); await p.waitForTimeout(500); await p.unroute('**/api/**'); await p.reload(); await story(p);
+  await expect(p.locator('.resume')).toHaveCount(2); await noOverflow(p); await p.screenshot({ path: info.outputPath('choose.png') });
+  await p.locator('.account button').click(); await d.getByRole('button', { name: 'ออกจากระบบ' }).click(); await expect(d.getByRole('alert')).toContainText('เนื้อเรื่อง'); await d.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await p.getByRole('button', { name: /เล่นด่านในบัญชี.*วันที่ 2/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); expect(await st(p, 'g.view.time')).toBeGreaterThanOrEqual(1440);
+  // เริ่มด่านใหม่แทนที่ของเดิมบนบัญชี แล้วอีกเครื่องเห็นตาม
+  await home(p); await p.waitForTimeout(500); await story(p); await p.locator('.chapters button').first().click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 30000 }); sent = up(p); await home(p); await sent; await q.reload(); await story(q); await expect(q.getByRole('button', { name: /เล่นต่อ.*วันที่ 1/ })).toBeVisible();
+  const quiet = (e: string[]) => e.filter((x) => !/Failed to load resource|ERR_INTERNET|ERR_FAILED/.test(x)); expect(quiet(errs)).toEqual([]); expect(quiet(errs2)).toEqual([]); await c2.close();
+});

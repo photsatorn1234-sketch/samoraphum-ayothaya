@@ -9,7 +9,7 @@ const A = { name: 'ขุน เล่น', password: 'ความลับ-ย
 it('สมัคร เข้าจากอีกเครื่อง ชื่อซ้ำไม่ได้ และรหัสผ่านไม่ถูกเก็บเป็นข้อความ', async () => {
   const c = boot(), r = await c('POST', '/account/register', undefined, A); expect(r.status).toBe(200); expect(r.json.recovery).toMatch(/^([A-Z0-9]{4}-){3}[A-Z0-9]{4}$/);
   expect((await c('POST', '/account/register', undefined, { ...A, name: ' ขุน  เล่น ' })).status).toBe(409);
-  const l = await c('POST', '/account/login', undefined, A); expect(l.json.name).toBe('ขุน เล่น'); expect((await c('GET', '/account', l.json.token)).json).toEqual({ name: 'ขุน เล่น', rev: 0, info: null, medals: {}, tale: {} });
+  const l = await c('POST', '/account/login', undefined, A); expect(l.json.name).toBe('ขุน เล่น'); expect((await c('GET', '/account', l.json.token)).json).toEqual({ name: 'ขุน เล่น', rev: 0, info: null, medals: {}, tale: {}, taleSave: { rev: 0, info: null } });
   const bad = await c('POST', '/account/login', undefined, { ...A, password: 'ผิดแน่นอน' }), none = await c('POST', '/account/login', undefined, { name: 'ไม่มี', password: 'ผิดแน่นอน' }); expect([bad.status, none.status]).toEqual([403, 403]); expect(bad.json).toEqual(none.json);
   const dump = JSON.stringify([(await db.query('select * from accounts')).rows, (await db.query('select * from sessions')).rows]); for (const x of [A.password, r.json.recovery, r.json.recovery.replace(/-/g, ''), r.json.token, l.json.token]) expect(dump).not.toContain(x);
   for (const b of [{ name: 'ab', password: '12345678' }, { name: '<b>x</b>', password: '12345678' }, { name: 'abcd', password: '1234567' }, {}]) expect((await c('POST', '/account/register', undefined, b)).status).toBe(400);
@@ -21,6 +21,15 @@ it('เซฟ: เครื่องที่ตามไม่ทันเข�
   expect((await Promise.all([put(1, 'AAAA'), boot()('POST', '/account/save', t, { rev: 1, save: 'BBBB', info })])).map((x) => x.status).sort()).toEqual([200, 409]);
   for (const x of [put(2, '<>'), put(2, 'A'.repeat(200001)), put(2, null, info), put(2, 'AAAA', { ...info, kingdom: 'zzz' })]) expect((await x).status).toBe(400);
   expect((await put(2, null)).json).toEqual({ rev: 3 }); expect((await c('GET', '/account', t)).json.info).toBeNull();
+});
+it('เซฟเนื้อเรื่องแยกช่องและแยกรุ่นจากรอบปกติ', async () => {
+  const c = boot(), t = (await c('POST', '/account/register', undefined, A)).json.token, ti = { chapter: 'tale2', day: 3, savedAt: 7 }, put = (path: string, rev: number, save: string | null, i: unknown) => c('POST', path, t, { rev, save, info: i });
+  expect((await put('/account/tale-save', 0, 'QUJD', ti)).json).toEqual({ rev: 1 }); expect((await put('/account/tale-save', 0, 'WFla', ti)).status).toBe(409);
+  expect((await put('/account/save', 0, 'AAAA', info)).json).toEqual({ rev: 1 }); expect((await c('GET', '/account/save', t)).json).toEqual({ rev: 1, info, save: 'AAAA' }); expect((await c('GET', '/account/tale-save', t)).json).toEqual({ rev: 1, info: ti, save: 'QUJD' });
+  expect((await c('GET', '/account', t)).json).toMatchObject({ rev: 1, info, taleSave: { rev: 1, info: ti } });
+  for (const i of [info, { ...ti, chapter: 'ปลอม' }, null]) expect((await put('/account/tale-save', 1, 'AAAA', i)).status).toBe(400);
+  expect((await put('/account/save', 1, 'AAAA', ti)).status).toBe(400); expect((await c('GET', '/account/tale-save')).status).toBe(401); expect((await c('DELETE', '/account/tale-save', t)).status).toBe(404);
+  expect((await put('/account/tale-save', 1, null, null)).json).toEqual({ rev: 2 }); expect((await c('GET', '/account/save', t)).json.save).toBe('AAAA');
 });
 it('เหรียญรวมจากหลายเครื่อง คงวันที่ได้ครั้งแรก และทิ้งเหรียญที่ไม่มีจริง', async () => {
   const c = boot(), t = (await c('POST', '/account/register', undefined, A)).json.token, m = (at: number) => ({ kingdom: 'lan', day: 3, at });

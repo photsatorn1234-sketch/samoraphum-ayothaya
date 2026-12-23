@@ -1,5 +1,5 @@
 /**
- * บัญชีผู้เล่นโหมดคนเดียว: ชื่อผู้ใช้กับรหัสผ่าน ไม่เก็บอีเมล เก็บเซฟหนึ่งช่องกับเหรียญ
+ * บัญชีผู้เล่นโหมดคนเดียว: ชื่อผู้ใช้กับรหัสผ่าน ไม่เก็บอีเมล เก็บเซฟสองช่อง (รอบปกติ ด่านเนื้อเรื่อง) กับเหรียญและผลเนื้อเรื่อง
  * รหัสผ่านเก็บเป็น scrypt รหัสกู้คืนกับ token เป็นค่าสุ่มยาวจึงเก็บเป็น sha256
  */
 import { createHash, randomBytes, randomInt, randomUUID, scrypt, timingSafeEqual } from 'node:crypto';
@@ -10,6 +10,7 @@ import { Http, type Req, type Sql } from './api.ts';
 export const ACCOUNT_SCHEMA = [
   'create table if not exists accounts (id text primary key, name text not null, name_key text not null unique, pass text not null, recovery text not null, rev int not null default 0, info jsonb, save text, medals jsonb not null default \'{}\'::jsonb, created_at timestamptz not null default now(), updated_at timestamptz not null default now())',
   'alter table accounts add column if not exists tale jsonb not null default \'{}\'::jsonb',
+  'alter table accounts add column if not exists tale_rev int not null default 0, add column if not exists tale_info jsonb, add column if not exists tale_save text',
   'create table if not exists sessions (hash text primary key, account_id text not null references accounts(id) on delete cascade, expires bigint not null)',
   'create table if not exists attempts (key text primary key, n int not null, until bigint not null)',
 ];
@@ -35,6 +36,9 @@ const person = z.string().min(1).max(60);
 const tale = z.record(z.object({ stars: z.number().int().min(1).max(3), day: z.number().int().min(0).max(99), lost: z.array(person).max(10), hero: z.object({ id: person, name: person, skill: z.enum(SKILLS as [LeaderSkill, ...LeaderSkill[]]), xp: z.number().min(0).max(1e5), wins: z.number().int().min(0).max(1e4) }).optional() }))
   .transform((t): TaleMemo => Object.fromEntries(Object.entries(t).filter(([k]) => CHAPTERS.some((c) => c.id === k))));
 const info = z.object({ kingdom: z.string().refine((k) => k in KINGDOMS), day: z.number().int().min(1).max(999), savedAt: z.number().int().min(0).max(9e15) }).strict();
+const taleInfo = z.object({ chapter: z.string().refine((k) => CHAPTERS.some((c) => c.id === k)), day: z.number().int().min(1).max(999), savedAt: z.number().int().min(0).max(9e15) }).strict();
+/** ช่องเซฟแต่ละช่องมีรุ่นของตัวเอง ชื่อคอลัมน์มาจากตารางนี้เท่านั้น */
+const SLOTS = { '/account/save': { col: '', info }, '/account/tale-save': { col: 'tale_', info: taleInfo } };
 const BAD = 'ชื่อหรือรหัสผ่านไม่ถูกต้อง';
 
 export function createAccounts(sql: Sql, now: () => number) {
@@ -50,9 +54,9 @@ export function createAccounts(sql: Sql, now: () => number) {
     return token;
   };
   const who = async (q: Req) => {
-    const [a] = q.token ? await sql('select a.id, a.name, a.pass, a.rev, a.info, a.medals, a.tale from sessions s join accounts a on a.id = s.account_id where s.hash = $1 and s.expires > $2', [sha(q.token), now()]) : [];
+    const [a] = q.token ? await sql('select a.id, a.name, a.pass, a.rev, a.info, a.medals, a.tale, a.tale_rev, a.tale_info from sessions s join accounts a on a.id = s.account_id where s.hash = $1 and s.expires > $2', [sha(q.token), now()]) : [];
     if (!a) throw new Http(401, 'กรุณาเข้าสู่ระบบ');
-    return a as { id: string; name: string; pass: string; rev: number; info: unknown; medals: Record<string, { at: number }>; tale: TaleMemo };
+    return a as { id: string; name: string; pass: string; rev: number; info: unknown; medals: Record<string, { at: number }>; tale: TaleMemo; tale_rev: number; tale_info: unknown };
   };
   return async (q: Req): Promise<unknown> => {
     const at = `${q.method} ${q.path}`;
@@ -81,12 +85,13 @@ export function createAccounts(sql: Sql, now: () => number) {
     }
     if (at === 'POST /account/logout') { if (q.token) await sql('delete from sessions where hash = $1', [sha(q.token)]); return { ok: true }; }
     const a = await who(q);
-    if (at === 'GET /account') return { name: a.name, rev: a.rev, info: a.info, medals: a.medals, tale: a.tale };
-    if (at === 'GET /account/save') { const [r] = await sql('select rev, info, save from accounts where id = $1', [a.id]); return r; }
-    if (at === 'POST /account/save') {
-      await guard(`save:${a.id}`, 60);
-      const x = z.object({ rev: z.number().int().min(0), info: info.nullable(), save: z.string().max(MAX_SAVE).regex(/^[A-Za-z0-9+/=]+$/).nullable() }).refine((v) => !v.info === !v.save).parse(q.body);
-      const [r] = await sql('update accounts set rev = rev + 1, info = $3::text::jsonb, save = $4, updated_at = now() where id = $1 and rev = $2 returning rev', [a.id, x.rev, x.info && JSON.stringify(x.info), x.save]);
+    if (at === 'GET /account') return { name: a.name, rev: a.rev, info: a.info, medals: a.medals, tale: a.tale, taleSave: { rev: a.tale_rev, info: a.tale_info } };
+    const slot = SLOTS[q.path as keyof typeof SLOTS] as (typeof SLOTS)[keyof typeof SLOTS] | undefined, c = slot?.col;
+    if (slot && q.method === 'GET') { const [r] = await sql(`select ${c}rev as rev, ${c}info as info, ${c}save as save from accounts where id = $1`, [a.id]); return r; }
+    if (slot && q.method === 'POST') {
+      await guard(`${c}save:${a.id}`, 60);
+      const x = z.object({ rev: z.number().int().min(0), info: (slot.info as z.ZodTypeAny).nullable(), save: z.string().max(MAX_SAVE).regex(/^[A-Za-z0-9+/=]+$/).nullable() }).refine((v) => !v.info === !v.save).parse(q.body);
+      const [r] = await sql(`update accounts set ${c}rev = ${c}rev + 1, ${c}info = $3::text::jsonb, ${c}save = $4, updated_at = now() where id = $1 and ${c}rev = $2 returning ${c}rev as rev`, [a.id, x.rev, x.info && JSON.stringify(x.info), x.save]);
       if (!r) throw new Http(409, 'มีเกมใหม่กว่าจากเครื่องอื่น');
       return { rev: r.rev };
     }
