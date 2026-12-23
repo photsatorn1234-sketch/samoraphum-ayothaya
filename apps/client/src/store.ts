@@ -41,9 +41,9 @@ export const notifyText = (n: GameNotification) => fill(th.notify[n.kind], n.par
 /** เสียงของเหตุการณ์ที่เกิดกับเรา และเสียงตอบรับคำสั่ง */
 const CUE: Partial<Record<GameNotification['kind'], Sfx>> = {
   buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'gong', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
-  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong',
+  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong', blockaded: 'blockade', blockadeEnd: 'peace', fortFire: 'cannon',
 };
-const LOUD: Sfx[] = ['war', 'lost', 'taken', 'gong', 'win', 'lose'];
+const LOUD: Sfx[] = ['blockade', 'war', 'lost', 'taken', 'gong', 'win', 'lose'];
 const SENT: Partial<Record<Command['type'], Sfx>> = { moveArmy: 'march', recruit: 'recruit', build: 'build', research: 'page', chat: 'page', propose: 'page', portTrade: 'coin', placeOrder: 'coin', sendVoyage: 'arrive', hireSpy: 'spy', moveSpy: 'spy', startMission: 'spy', mergeArmies: 'recruit', splitArmy: 'recruit' };
 export const useGame = create<S>((set, get) => {
   let last = '';
@@ -66,9 +66,10 @@ export const useGame = create<S>((set, get) => {
       cues.sort((a, b) => Number(LOUD.includes(b)) - Number(LOUD.includes(a))).slice(0, 2).forEach(play);
       const over = !!view.result || view.players[view.me].eliminatedAt !== undefined, was = !!s.view && (!!s.view.result || s.view.players[view.me].eliminatedAt !== undefined);
       if (over && s.view && !was) play(view.result?.winners.includes(view.me) ? 'triumph' : 'fall');
-      setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && Object.values(view.armies).some((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]), season: season(toGameDay(view.time)) });
+      const fights = Object.values(view.armies).filter((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]).map((a) => a.at);
+      setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && fights.length > 0, naval: fights.some((id) => map.byId[id].terrain === 'sea' || view.battles[id].naval), season: season(toGameDay(view.time)) });
       // โหมดคนเดียว: ถูกโจมตีหรือเสียเมืองให้ลดความเร็วลงเพื่อให้ทันตัดสินใจ
-      if (urgent && ['attacked', 'cityLost', 'warDeclared'].includes(urgent.kind) && s.speed === 3 && s.host?.kind === 'solo') get().setSpeed(1);
+      if (urgent && ['attacked', 'cityLost', 'warDeclared', 'blockaded'].includes(urgent.kind) && s.speed === 3 && s.host?.kind === 'solo') get().setSpeed(1);
     },
     onClock: (clock) => set({ clock }),
     onStatus: (status) => set({ status }),

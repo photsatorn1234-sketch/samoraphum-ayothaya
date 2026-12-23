@@ -3,14 +3,14 @@ import { B, KINGDOMS, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { createRng } from '../rng.ts';
 import { DAY, HOUR, season, toGameDay } from '../time.ts';
-import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type PlayerId, type ScheduledEvent } from '../types/index.ts';
-import { boatsOf, createArmy, finishRecruit, mkGroups } from './armies.ts';
+import { NEUTRAL, type BuildingKey, type Difficulty, type EventType, type GameState, type KingdomId, type PlayerId, type ScheduledEvent, type UnitKey } from '../types/index.ts';
+import { addGroups, boatsOf, createArmy, finishRecruit, isBoat, mkGroups } from './armies.ts';
 import { think } from './ai.ts';
 import { finishBuild } from './buildings.ts';
 import { commandSchema, execute, type Command } from './commands.ts';
-import { capture, combatTick, onProvinceChanged } from './conquest.ts';
+import { capture, combatTick, navalHour, onProvinceChanged } from './conquest.ts';
 import { fail, armiesAt, news, notify, schedule, type Result, type Sim } from './core.ts';
-import { dailyDiplomacy } from './diplomacy.ts';
+import { dailyDiplomacy, setRelation } from './diplomacy.ts';
 import { applyHourlyEconomy, hurt, prune } from './economy.ts';
 import { viewFor } from './fog.ts';
 import type { MapIndex } from './map.ts';
@@ -37,7 +37,7 @@ registerHandler('hour', (sim) => {
   }
   // ทัพที่หายเพราะอดอยากหรือน้ำหลากอาจเปลี่ยนผลการยึดเมือง
   for (const p of Object.values(s.provinces)) if (p.capture || s.battles[p.id]) onProvinceChanged(sim, p.id);
-  combatTick(sim);
+  combatTick(sim); navalHour(sim);
   checkVictory(s, m);
   schedule(s, s.time + HOUR, 'hour');
 });
@@ -135,17 +135,24 @@ export function newGame(m: MapIndex, seed: number, seats: Seat[], difficulty: Di
     const cap = m.def.provinces.find((p) => p.isCapitalOf === seat.kingdom)!;
     s.players[seat.id] = {
       id: seat.id, name: seat.name, kingdom: seat.kingdom, control: seat.control, difficulty: seat.difficulty ?? difficulty, capital: cap.id, stock: { ...S.stock }, manpower: S.manpower,
-      deficitHours: {}, research: [], points: 0, lastSeen: 0, trust: {},
+      deficitHours: {}, research: [...(KINGDOMS[seat.kingdom].startResearch ?? [])], points: 0, lastSeen: 0, trust: {},
     };
     const b = { ...S.capitalBuildings, ...KINGDOMS[seat.kingdom].startBuildings } as Partial<Record<BuildingKey, number>>;
     if (b.shipyard && !cap.riverside && cap.terrain !== 'coast') delete b.shipyard;
     s.provinces[cap.id].buildings = b; s.provinces[cap.id].morale = 80;
-    createArmy(s, seat.id, cap.id, mkGroups(S.capitalArmy));
+    const extra = KINGDOMS[seat.kingdom].startUnits ?? {}, army = createArmy(s, seat.id, cap.id, mkGroups(S.capitalArmy)), fleet = (Object.keys(extra) as UnitKey[]).filter(isBoat);
+    addGroups(army.groups, mkGroups(Object.fromEntries(Object.entries(extra).filter(([k]) => !isBoat(k as UnitKey)))));
+    if (fleet.length) createArmy(s, seat.id, cap.id, mkGroups(Object.fromEntries(fleet.map((k) => [k, extra[k]]))));
     // กองรักษาชายแดน: เมืองของตัวเองที่ห่างจากเมืองหลวงที่สุด
     m.def.provinces.filter((p) => p.coreOf === seat.kingdom && p !== cap).sort((x, y) => m.hops(cap.id)[y.id] - m.hops(cap.id)[x.id] || (x.id < y.id ? -1 : 1)).slice(0, S.garrisons)
       .forEach((p) => createArmy(s, seat.id, p.id, mkGroups(S.garrison)));
     schedule(s, HOUR + i * 7, 'aiThink', seat.id);
   });
+  // ชายแดนติดกันเริ่มด้วยพักรบ ไม่ให้ใครถูกกลืนก่อนตั้งตัว
+  for (const e of m.def.edges) {
+    const [a, b] = [m.byId[e.a].coreOf, m.byId[e.b].coreOf].map((k) => k && Object.values(s.players).find((p) => p.kingdom === k)?.id);
+    if (a && b && a !== b) setRelation(s, a, b, 'truce', { truceUntil: B.diplomacy.startTruce * DAY });
+  }
   schedule(s, HOUR, 'hour'); schedule(s, DAY, 'day');
   checkVictory(s, m);
   return s;

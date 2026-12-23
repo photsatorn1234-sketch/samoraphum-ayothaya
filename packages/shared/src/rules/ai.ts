@@ -5,7 +5,7 @@ import type { Rng } from '../rng.ts';
 import { createRng } from '../rng.ts';
 import { NEUTRAL, REBELS, type Army, type BuildingKey, type PlayerView, type ProvinceState, type ResearchKey, type ResourceKey, type UnitKey } from '../types/index.ts';
 import { armyUpkeep, boatsOf, canRecruit, mkGroups, unitCost } from './armies.ts';
-import { canBuild } from './buildings.ts';
+import { buildCost, canBuild } from './buildings.ts';
 import { simulateBattle } from './combat.ts';
 import type { Command } from './commands.ts';
 import { battleCtx, fighter } from './conquest.ts';
@@ -16,10 +16,13 @@ import type { MapIndex } from './map.ts';
 import { findPath } from './movement.ts';
 import { armyPower, unitCount } from './power.ts';
 import { canResearch, researchCost } from './research.ts';
+import { commandNavy, harborOf, isSeaside, waterWants } from './navy.ts';
 import { hasPort } from './trade.ts';
 import { th } from '../i18n/th.ts';
 
 const RESEARCH_ORDER: ResearchKey[] = ['weirs', 'departments', 'treatise', 'fairs', 'provincial', 'matchlock', 'mining', 'gunElephant', 'envoys', 'siegeCannon', 'galley', 'canals', 'newForts', 'tributary', 'royalJunk', 'oceanJunk'];
+/** อาณาจักรชายทะเลเรียนต่อเรือก่อน */
+const SEA_ORDER: ResearchKey[] = ['weirs', 'galley', ...RESEARCH_ORDER.filter((k) => k !== 'weirs' && k !== 'galley')];
 const FAIR: Partial<Record<ResourceKey, number>> = { rice: 1.2, timber: 1.6, iron: 3, gunpowder: 4, forestGoods: 2.5 };
 
 export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false): Command[] {
@@ -51,12 +54,13 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   }
 
   // ---- ตำรา ----
+  const ORDER = isSeaside(m, me.capital) ? SEA_ORDER : RESEARCH_ORDER, harbor = harborOf(m, own, me.capital);
   if (!me.researching) {
-    const key = RESEARCH_ORDER.find((k) => canResearch(v, pid, k).ok);
+    const key = ORDER.find((k) => canResearch(v, pid, k).ok);
     if (key && canResearch(v, pid, key).ok) { out.push({ type: 'research', key }); stock.coin -= researchCost(key); }
     else {
       // กันเงินไว้เรียนตำราถัดไป ถ้าราคาไม่เกินรายได้ราว 4 วัน
-      const next = RESEARCH_ORDER.find((k) => { const c = canResearch(v, pid, k); return !c.ok && c.error.startsWith(th.err.cost); });
+      const next = ORDER.find((k) => { const c = canResearch(v, pid, k); return !c.ok && c.error.startsWith(th.err.cost); });
       if (next && researchCost(next) < inc.income.coin * 4 && !own.some((p) => hostileNear(p.id, 1))) stock.coin -= researchCost(next) * 0.6;
     }
   }
@@ -75,20 +79,31 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
     if (def.resources.includes('rice')) w('dike', (inc.net.rice < 40 ? 10 : 6) - L('dike') * 2);
     w('market', (def.terrain === 'coast' && !portAt ? 11 : 7) - L('market') * 2.5 + p.morale / 50);
     if (p.morale < 55) w('temple', 7 - L('temple') * 2); else if (isCap) w('temple', 3 - L('temple'));
-    if (isCap || big) { w('barracks', isCap ? 8 - L('barracks') * 2 : 4 - L('barracks') * 2); w('smithy', me.research.includes('matchlock') ? 3 - L('smithy') : 4 - L('smithy') * 3); }
-    if (isCap && me.research.includes('matchlock')) w('powderWorks', 7 - L('powderWorks') * 2);
+    if (isCap || big) { w('barracks', isCap ? 12 - L('barracks') * 1.8 : 4 - L('barracks') * 2); w('smithy', me.research.includes('matchlock') ? 3 - L('smithy') : 4 - L('smithy') * 3); }
+    if (isCap && me.research.includes('matchlock')) w('powderWorks', 8.6 - L('powderWorks') * 2);
     if (def.terrain === 'forest' && count('kraal') < 2) w('kraal', 6.5);
     if (def.resources[0] === 'iron' && inc.net.iron < 20) w('smithy', 3 - L('smithy') * 2);
     if (frontier(p) && (isCap || big || wars.length)) w('walls', (isCap ? 5 : 3) - L('walls') * 1.2);
+    for (const [k, score] of waterWants(v, m, p, harbor, wars.length > 0, day)) w(k, score);
+    if (def.resources.includes('timber')) w('sawmill', (me.stock.timber < 300 && inc.net.timber < 40 + own.length * 6 ? 8.5 : 2.5) - L('sawmill') * 1.5);
+    if (def.resources.includes('iron')) w('ironMine', (me.stock.iron < 150 ? 6.5 : 3) - L('ironMine') * 2);
+    if (isCap && day > 6) { w('drillGround', 4.5 - L('drillGround') * 2); w('clinic', (wars.length ? 4.5 : 2.5) - L('clinic') * 2); } else if (big && wars.length && frontier(p)) w('clinic', 3 - L('clinic') * 2);
+    if (isCap && isSeaside(m, p.id)) w('powderWorks', 8.4 - L('powderWorks') * 3.5);
     if (inc.net.rice > 30 && me.stock.rice > cap.rice * 0.8) w('granary', 3 - L('granary'));
   }
   wants.sort((a, b) => b.w - a.w);
-  let built = 0;
+  let built = 0, saved = false;
+  const yards = harbor && isSeaside(m, harbor.id) && (harbor.buildings.shipyard ?? 0) >= 2 ? 200 : 0;
   for (const x of wants) {
     if (built >= 2) break;
     if (stock.coin < reserve + 60) break;
-    if (canBuild({ ...v, players: { ...v.players, [pid]: { ...me, stock: { ...stock, coin: stock.coin - reserve * 0.5 } } } }, m, pid, x.p.id, x.key).ok) {
-      out.push({ type: 'build', provinceId: x.p.id, building: x.key }); built++; stock.coin -= 100; stock.timber -= 70; x.p = { ...x.p };
+    const can = canBuild({ ...v, players: { ...v.players, [pid]: { ...me, stock: { ...stock, coin: stock.coin - reserve * 0.5 } } } }, m, pid, x.p.id, x.key);
+    // เมืองชายทะเลกันไม้ไว้ต่อเรือ
+    if (x.w < 0 || (x.w < 8 && yards && stock.timber - (buildCost(x.key, (x.p.buildings[x.key] ?? 0) + 1).timber ?? 0) < yards)) continue;
+    // ของสำคัญที่ยังจ่ายไม่ไหว: กันของไว้ให้ก่อนหนึ่งรายการ
+    if (!can.ok && !saved && x.w >= 8 && can.error.startsWith(th.err.cost)) { spend(buildCost(x.key, (x.p.buildings[x.key] ?? 0) + 1)); saved = true; continue; }
+    if (can.ok) {
+      out.push({ type: 'build', provinceId: x.p.id, building: x.key }); built++; spend(buildCost(x.key, (x.p.buildings[x.key] ?? 0) + 1));
       for (const y of wants) if (y !== x && y.p.id === x.p.id) y.w = -1;
     }
   }
@@ -106,11 +121,12 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   const danger = own.reduce((n, p) => n + hostileNear(p.id, 2), 0);
   const armies = armiesOf(v, pid).filter((a) => !a.voyage && !boatsOf(a).length), myPower = armies.reduce((n, a) => n + armyPower(a), 0);
   if (riceOk && coinOk) {
-    const sites = own.filter((p) => (p.buildings.barracks ?? 0) > 0 || (p.buildings.kraal ?? 0) > 0).sort((a, b) => Number(b.id === me.capital) - Number(a.id === me.capital));
+    const sites = own.filter((p) => (p.buildings.barracks ?? 0) > 0 || (p.buildings.kraal ?? 0) > 0).sort((a, b) => Number(stock.elephant >= 1 && !!b.buildings.kraal) - Number(stock.elephant >= 1 && !!a.buildings.kraal) || Number(b.id === me.capital) - Number(a.id === me.capital));
+    const guns = armies.reduce((n, a) => n + (a.groups.find((g) => g.key === 'cannon')?.count ?? 0), 0);
     const keep = reserve + (danger ? 0 : 60);
     for (const p of sites) {
       if (p.recruits.length >= 2) continue;
-      const mix: UnitKey[] = ['gunElephant', 'warElephant', ...(rng() < 0.5 ? (['musketeer', 'swordsman', 'archer'] as UnitKey[]) : (['swordsman', 'cavalry', 'archer', 'musketeer'] as UnitKey[]))];
+      const roll = rng(), mix: UnitKey[] = ['gunElephant', 'warElephant', ...(guns < 2 && wars.length ? (['cannon'] as UnitKey[]) : []), ...(stock.coin > 900 ? (['mercenary'] as UnitKey[]) : []), ...(roll < 0.34 ? (['musketeer', 'swordsman', 'archer'] as UnitKey[]) : roll < 0.67 ? (['cavalry', 'musketeer', 'archer', 'swordsman'] as UnitKey[]) : (['swordsman', 'archer', 'cavalry'] as UnitKey[]))];
       let done = false, saving = false;
       for (const k of [...mix, 'levy'] as UnitKey[]) {
         // ออมไว้ซื้อหน่วยดี เว้นแต่มีภัยหรือทัพยังบาง
@@ -168,7 +184,7 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   const fixed = createRng(7);
   const evalAttack = (a: Army, prov: string) => {
     const p = v.provinces[prov], def = m.byId[prov];
-    let foes = armiesAt(v, prov).filter((x) => hostileAt(v, p, pid, x.owner)).map((x) => (x.approx ? { ...x, groups: mkGroups({ levy: { small: 5, medium: 12, large: 24 }[x.approx] }) } : x));
+    let foes = armiesAt(v, prov).filter((x) => hostileAt(v, p, pid, x.owner)).map((x) => (x.approx ? { ...x, groups: mkGroups({ [m.byId[prov].terrain === 'sea' ? 'warGalley' : 'levy']: { small: 5, medium: 12, large: 24 }[x.approx] / (m.byId[prov].terrain === 'sea' ? 2 : 1) }) } : x));
     if (p.hidden && !foes.length) foes = [{ id: '?', owner: p.owner ?? NEUTRAL, groups: mkGroups({ levy: p.owner ? 4 + def.points : B.start.freeGarrisonPerPoint[Math.min(5, def.points)] + 1, archer: def.points >= 5 ? 3 : 0 }), at: prov, path: [], armyMorale: 80, stance: 'defensive', arrivedAt: 0 }];
     if (!foes.length) return { win: true, left: 1 };
     const ctx = battleCtx(v, m, prov, foes[0].owner);
@@ -186,6 +202,8 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
     const helper = idle.find((a) => !busy.has(a.id) && a.at !== p.id && armyPower(a) + here > foe * 0.9 && m.hops(p.id)[a.at] <= 5);
     if (helper && findPath(v, m, helper.id, p.id).ok) { out.push({ type: 'moveArmy', armyId: helper.id, target: p.id }); busy.add(helper.id); }
   }
+  const margin = 1 - 1 / risk, aims = new Set(plan?.targets), targeted = new Set(armiesOf(v, pid).map((a) => a.path.at(-1) ?? a.leg?.to).filter(Boolean));
+  commandNavy({ v, m, out, busy, targeted, aims, margin, attack: !defendOnly && plan?.stance !== 'defend', evalAttack, afford, spend, reserve, chance: rng });
   if (defendOnly) return out;
   for (const id of plan?.hold ?? []) {
     if (v.provinces[id].owner !== pid) continue;
@@ -198,8 +216,6 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   if (plan?.stance === 'defend') return out;
 
   // รุก
-  const targeted = new Set(armies.map((a) => a.path.at(-1) ?? a.leg?.to).filter(Boolean));
-  const margin = 1 - 1 / risk, aims = new Set(plan?.targets);
   let blocked = 0;
   for (const a of idle) {
     if (busy.has(a.id) || garrisonSize(a) || a.armyMorale < 45) continue;
@@ -242,10 +258,12 @@ export function think(v: PlayerView, m: MapIndex, rng: Rng, defendOnly = false):
   const leader = others.reduce((x, y) => (y.points > x.points ? y : x), others[0]);
   if (!others.length) return out;
   const grace = B.ai.grace[me.difficulty];
+  // คู่แข่งที่นำห่างน่ากลัวที่สุด มีเรือก็ยกไปถึงได้แม้ชายแดนไม่ติดกัน
+  const bySea = !!harbor && isSeaside(m, harbor.id) && (harbor.buildings.shipyard ?? 0) >= 2;
   const maxWars = me.points > leader.points && day > 25 ? 2 : 1;
   if (wars.length < maxWars && day >= grace && blocked && rng() < 0.16) {
-    const cand = others.filter((o) => ['peace', 'embargo', 'passage'].includes(status(v, pid, o.id)) && !sameCoalition(v, pid, o.id) && own.some((p) => m.adj[p.id].some((n) => v.provinces[n.to].owner === o.id)))
-      .map((o) => ({ o, w: (100 - (me.trust[o.id] ?? 60)) / 50 + me.points / Math.max(5, o.points) + (o === leader && o.points > me.points * 1.4 ? 1.2 : 0) + rng() * 0.6 - (status(v, pid, o.id) === 'passage' ? 1.5 : 0) })).sort((x, y) => y.w - x.w)[0];
+    const cand = others.filter((o) => ['peace', 'embargo', 'passage'].includes(status(v, pid, o.id)) && !sameCoalition(v, pid, o.id) && (own.some((p) => m.adj[p.id].some((n) => v.provinces[n.to].owner === o.id)) || (o === leader && bySea && Object.values(v.provinces).some((p) => p.owner === o.id && isSeaside(m, p.id)))))
+      .map((o) => ({ o, w: (100 - (me.trust[o.id] ?? 60)) / 50 + me.points / Math.max(5, o.points) + (o === leader && day > 18 && o.points > me.points * 1.15 ? 1.2 : 0) + rng() * 0.6 - (status(v, pid, o.id) === 'passage' ? 1.5 : 0) })).sort((x, y) => y.w - x.w)[0];
     const seen = cand ? Object.values(v.armies).filter((a) => a.owner === cand.o.id).reduce((n, a) => n + armyPower(a), 0) : 0;
     if (cand && cand.w > (day > 20 ? 1.3 : 1.6) && myPower > Math.max(120, seen * risk)) out.push({ type: 'setRelation', to: cand.o.id, relation: 'war' });
   }

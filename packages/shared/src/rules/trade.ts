@@ -68,14 +68,15 @@ export function quoteForeign(s: GameState, pid: PlayerId, port: PortId, r: Resou
 }
 const total = (c: Cost) => (Object.values(c) as number[]).reduce((a, b) => a + b, 0);
 export const cargoCap = (a: Army) => (a.groups.find((g) => g.key === 'junk')?.count ?? 0) * T.cargoPerJunk;
-export const hasPort = (s: GameState, m: MapIndex, id: string) => level(s, s.provinces[id], 'market') > 0 && m.adj[id].some((n) => n.edge.kind === 'sea');
+/** พ่อค้าต่างชาติแวะเมืองชายทะเลที่มีท่าค้า หรือเมืองริมน้ำที่มีขนอน */
+export const hasPort = (s: GameState, m: MapIndex, id: string) => !s.provinces[id].blockade && (level(s, s.provinces[id], 'customs') > 0 || (level(s, s.provinces[id], 'market') > 0 && m.adj[id].some((n) => n.edge.kind === 'sea')));
 
 export function sendTradeVoyage(sim: Sim, pid: PlayerId, armyId: string, portId: PortId, cargo: Cost, buy: Cost): Result {
   const { s, m } = sim, a = s.armies[armyId], p = s.players[pid];
   if (a?.owner !== pid) return fail(th.err.notYourArmy);
   if (a.leg || a.voyage) return fail(th.err.moving);
   if (!cargoCap(a) || a.groups.some((g) => UNITS[g.key].cls !== 'boat')) return fail(th.err.needJunk);
-  if (s.provinces[a.at].owner !== pid || !hasPort(s, m, a.at)) return fail(th.err.needPort);
+  if (s.provinces[a.at].owner !== pid || !hasPort(s, m, a.at)) return fail(s.provinces[a.at].blockade ? th.err.blockaded : th.err.needPort);
   if (total(cargo) > cargoCap(a) || total(buy) > cargoCap(a)) return fail(th.err.cargo);
   for (const k of Object.keys(cargo) as ResourceKey[]) if (!PORTS[portId].buys[k] || cargo[k]! < 0 || p.stock[k] < cargo[k]!) return fail(th.err.cost);
   for (const k of Object.keys(buy) as ResourceKey[]) if (!PORTS[portId].sells[k] || buy[k]! < 0) return fail(th.err.invalid);
@@ -139,7 +140,7 @@ export function quoteAtPort(s: GameState, pid: PlayerId, r: ResourceKey, qty: nu
 export function portTrade({ s, m }: Sim, pid: PlayerId, provinceId: string, r: ResourceKey, qty: number): Result {
   const p = s.players[pid];
   if (s.provinces[provinceId]?.owner !== pid) return fail(th.err.notYours);
-  if (!hasPort(s, m, provinceId)) return fail(th.err.needPort);
+  if (!hasPort(s, m, provinceId)) return fail(s.provinces[provinceId].blockade ? th.err.blockaded : th.err.needPort);
   const q = quoteAtPort(s, pid, r, qty);
   if (!q || !qty || Math.abs(qty) > T.visitMax) return fail(th.err.invalid);
   if (qty < 0 ? p.stock[r] < -qty : p.stock.coin < qty * q.price) return fail(th.err.cost);

@@ -19,10 +19,12 @@ export function provinceOutput(s: GameState, m: MapIndex, p: ProvinceState, day 
   def.resources.forEach((k, i) => {
     let v = (i === 0 ? E.basePrimary : E.baseSecondary) * base * mul(k);
     if (k === 'rice') v *= seasonMod('production.rice', def, day) * (1 + E.dikeRice * level(s, p, 'dike'));
-    if (k === 'iron') v *= 1 + E.smithyIron * level(s, p, 'smithy');
+    if (k === 'iron') v *= 1 + E.smithyIron * level(s, p, 'smithy') + E.mineIron * level(s, p, 'ironMine');
+    if (k === 'timber') v *= 1 + E.sawmillTimber * level(s, p, 'sawmill');
     out[k] += v;
   });
   out.coin += E.baseTax * base * mul('coin') * (1 + E.marketCoin * level(s, p, 'market'));
+  if (!p.blockade) { out.rice += E.fisheryRice * base * level(s, p, 'fishery'); out.coin += E.customsCoin * base * mul('coin') * level(s, p, 'customs'); }
   out.gunpowder += E.powder[level(s, p, 'powderWorks')];
   const kraal = level(s, p, 'kraal');
   if (kraal) out.elephant += (1 / E.kraalDays[kraal]) * mul('elephant');

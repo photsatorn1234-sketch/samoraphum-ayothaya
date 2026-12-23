@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { UNITS, armyPower, armyUpkeep, boatsOf, cargoCap, findPath, landCount, moraleMax, th, unitCount, type Stance, type UnitKey } from 'shared';
+import { UNITS, armyPower, armyUpkeep, boatsOf, cargoCap, carryOf, findPath, landCount, moraleMax, th, unitCount, type Stance, type UnitKey } from 'shared';
 import { map, useGame } from '../store.ts';
 import { Act, Bar, Num, Panel, Price, dur, num, useNow, useView } from '../ui.tsx';
 
@@ -12,6 +12,7 @@ export function ArmyPanel({ ids }: { ids: string[] }) {
     <Act why={list.some((x) => x.at !== a.at || x.leg) ? th.err.sameProvince : undefined} onClick={() => void send({ type: 'mergeArmies', ids })}>รวมเป็นทัพเดียว</Act></Panel>;
   const mates = Object.values(v.armies).filter((x) => x.id !== a.id && x.owner === v.me && x.at === a.at && !x.leg && !x.voyage), max = moraleMax(v, a), battle = v.battles[a.at] && !a.leg;
   const total = unitCount(a), taken = split ? Object.entries(split).reduce((n, [k, c]) => n + (k === 'general' ? 0 : c), 0) : 0, dest = a.path.at(-1) ?? a.leg?.to;
+  const ships = boatsOf(a).reduce((n, g) => n + g.count, 0), land = landCount(a), cap = carryOf(a.groups), docked = mates.reduce((n, x) => n + carryOf(x.groups), 0) - mates.reduce((n, x) => n + (boatsOf(x).length ? landCount(x) : 0), 0);
   const sub = a.leg ? `เดินทางไป${map.byId[dest!].name} ถึง${map.byId[a.leg.to].name}ใน ${dur(a.leg.arriveAt - now)}` : battle ? `กำลังรบที่${map.byId[a.at].name}` : `ประจำที่${map.byId[a.at].name}`;
   return (
     <Panel title={`ทัพ ${total} กอง`} sub={sub} onClose={() => pickArmies([])}>
@@ -21,6 +22,9 @@ export function ArmyPanel({ ids }: { ids: string[] }) {
       {split && <div className="acts"><Act kind="main" why={taken < 1 || taken >= total ? 'เลือกจำนวนที่จะแยก และเหลือไว้อย่างน้อย 1 กอง' : undefined} onClick={async () => { if (await send({ type: 'splitArmy', armyId: a.id, units: split })) setSplit(undefined); }}>แยก {taken} กอง</Act><button onClick={() => setSplit(undefined)}>ยกเลิก</button></div>}
       <div className="line"><span>ขวัญทัพ</span><Bar v={(a.armyMorale / max) * 100} tone={a.armyMorale < 40 ? 'red' : 'gold'} /><b>{Math.round(a.armyMorale)}</b></div>
       <div className="line"><span className="muted">กำลังรบ {num(armyPower(a))}</span><span className="muted">ค่าเลี้ยง/วัน <Price cost={armyUpkeep(a)} /></span></div>
+      {ships > 0 && <div className="line"><span>บรรทุก</span><Bar v={cap ? Math.min(100, (land / cap) * 100) : land ? 100 : 0} tone={land > cap ? 'red' : 'jade'} /><b>{land}/{cap} กอง</b></div>}
+      {land > cap && ships > 0 && <p className="warn">คนเกินเรือ ถ้าอยู่กลางทะเลส่วนเกินจะจมน้ำ</p>}
+      {!ships && !a.leg && !a.voyage && docked > 0 && <p className="tip">มีเรือจอดที่นี่ บรรทุกได้ {docked} กอง กดรวมทัพเพื่อลงเรือ</p>}
       <h3>ท่าที</h3><div className="seg">{(['aggressive', 'defensive', 'retreatAt30'] as Stance[]).map((x) => <button key={x} aria-pressed={a.stance === x} onClick={() => void send({ type: 'setStance', armyId: a.id, stance: x })}>{th.stance[x]}</button>)}</div>
       <div className="acts">
         {a.leg && !a.voyage && a.path.length > 0 && <button onClick={() => void send({ type: 'cancelMove', armyId: a.id })}>หยุดที่{map.byId[a.leg.to].name}</button>}

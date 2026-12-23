@@ -37,7 +37,7 @@ export function viewFor(s: GameState, m: MapIndex, pid: PlayerId): PlayerView {
   const { full, near } = visibleSet(s, m, pid), provinces: PlayerView['provinces'] = {}, armies: PlayerView['armies'] = {};
   for (const p of Object.values(s.provinces)) {
     if (p.owner === pid) provinces[p.id] = p;
-    else if (full.has(p.id)) provinces[p.id] = { id: p.id, morale: p.morale, pop: p.pop, buildings: p.buildings, recruits: [], ...(p.owner ? { owner: p.owner } : {}), ...(p.vassalOf ? { vassalOf: p.vassalOf } : {}), ...(p.capture ? { capture: p.capture } : {}), ...(p.occupiedSince !== undefined ? { occupiedSince: p.occupiedSince } : {}) };
+    else if (full.has(p.id)) provinces[p.id] = { id: p.id, morale: p.morale, pop: p.pop, buildings: p.buildings, recruits: [], ...(p.owner ? { owner: p.owner } : {}), ...(p.vassalOf ? { vassalOf: p.vassalOf } : {}), ...(p.capture ? { capture: p.capture } : {}), ...(p.blockade ? { blockade: p.blockade } : {}), ...(p.occupiedSince !== undefined ? { occupiedSince: p.occupiedSince } : {}) };
     else provinces[p.id] = { id: p.id, morale: 50, pop: 0, buildings: {}, recruits: [], hidden: true, ...(p.owner ? { owner: p.owner } : {}), ...(p.vassalOf ? { vassalOf: p.vassalOf } : {}) };
   }
   for (const a of Object.values(s.armies)) {

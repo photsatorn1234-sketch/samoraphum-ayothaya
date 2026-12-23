@@ -30,10 +30,13 @@ export type MapDef = {
 
 export type BuildingKey =
   | 'palace' | 'barracks' | 'smithy' | 'powderWorks' | 'kraal' | 'shipyard' | 'dike'
-  | 'market' | 'temple' | 'walls' | 'road' | 'outpost' | 'granary';
+  | 'market' | 'temple' | 'walls' | 'road' | 'outpost' | 'granary'
+  | 'sawmill' | 'ironMine' | 'fishery' | 'customs' | 'clinic' | 'drillGround' | 'riverFort';
+export type BuildingGroup = 'economy' | 'military' | 'defense' | 'water';
 export type BuildingDef = {
   key: BuildingKey; maxLevel: number; baseCost: Cost; baseHours: number; upkeep: Cost;
-  terrainAllowed?: Terrain[]; needsWater?: boolean; indestructible?: boolean;
+  group: BuildingGroup;
+  terrainAllowed?: Terrain[]; needsWater?: boolean; needsResource?: ResourceKey; indestructible?: boolean;
 };
 export type BuildOrder = { id: string; key: BuildingKey; targetLevel: number; finishAt: GameTime; paid: Cost };
 export type RecruitOrder = { id: string; key: UnitKey; count: number; finishAt: GameTime };
@@ -45,20 +48,22 @@ export type ProvinceState = {
   /** เมืองอิสระที่ยอมเป็นประเทศราชของผู้เล่น */
   vassalOf?: PlayerId;
   capture?: { by: PlayerId; at: GameTime; eventId: string };
+  /** ผู้ที่ใช้กองเรือปิดปากน้ำอยู่ ทำให้รายได้ทางน้ำหยุด */
+  blockade?: PlayerId;
   /** มีเฉพาะใน PlayerView: ข้อมูลภายในถูกปิดไว้ */
   hidden?: true;
 };
 
 export type UnitKey =
   | 'levy' | 'swordsman' | 'archer' | 'musketeer' | 'cavalry' | 'warElephant' | 'gunElephant'
-  | 'cannon' | 'raftBoat' | 'warGalley' | 'junk' | 'mercenary' | 'general';
+  | 'cannon' | 'raftBoat' | 'fireRaft' | 'warGalley' | 'gunship' | 'junk' | 'mercenary' | 'general';
 export type UnitClass = 'infantry' | 'ranged' | 'cavalry' | 'elephant' | 'artillery' | 'boat' | 'leader';
 export type UnitDef = {
   key: UnitKey; cls: UnitClass; cost: Cost; hours: number; upkeep: Cost; hp: number; atk: number; def: number;
   speedKmh: number; requires: { buildings: Partial<Record<BuildingKey, number>>; research?: ResearchKey };
   manpower: number; carry?: number; seagoing?: boolean; gun?: boolean; firstStrike?: boolean; siegeDmg?: number;
   /** when: ใช้โบนัสตอนไหน (ไม่ระบุ = ทั้งรุกและรับ) */
-  bonuses: { vs: UnitClass; mult: number; when?: 'atk' | 'def' }[];
+  bonuses: { vs: UnitClass | UnitKey; mult: number; when?: 'atk' | 'def' }[];
   terrainMult?: Partial<Record<Terrain, number>>; siegeAtkMult?: number;
 };
 export type UnitGroup = { key: UnitKey; count: number; hpPool: number };
@@ -127,16 +132,18 @@ export type BattleSide = { owners: PlayerId[]; start: Partial<Record<UnitKey, nu
 export type BattleState = {
   id: string; provinceId: ProvinceId; startedAt: GameTime; rounds: number; defender: PlayerId;
   att: BattleSide; def: BattleSide;
+  /** รอบล่าสุดสู้กันบนน้ำ */
+  naval?: boolean;
 };
 export type BattleReport = {
-  id: string; provinceId: ProvinceId; at: GameTime; rounds: number; att: BattleSide; def: BattleSide; winner: 'att' | 'def' | 'draw';
+  id: string; provinceId: ProvinceId; at: GameTime; rounds: number; att: BattleSide; def: BattleSide; winner: 'att' | 'def' | 'draw'; naval?: boolean;
 };
 
 export type NotifyKind =
   | 'buildDone' | 'recruitDone' | 'armyArrived' | 'attacked' | 'battleWon' | 'battleLost' | 'cityTaken' | 'cityLost'
   | 'rebellion' | 'shortage' | 'proposal' | 'proposalAccepted' | 'proposalRejected' | 'warDeclared' | 'relationChanged'
   | 'spySuccess' | 'spyFailed' | 'spyCaught' | 'enemySpyCaught' | 'researchDone' | 'floodSoon' | 'floodEnd'
-  | 'voyageTraded' | 'voyageHome' | 'vassalAttacked' | 'marketTrade' | 'mercLeft' | 'eliminated';
+  | 'voyageTraded' | 'voyageHome' | 'vassalAttacked' | 'marketTrade' | 'mercLeft' | 'eliminated' | 'blockaded' | 'blockadeEnd' | 'fortFire';
 export type GameNotification = {
   id: string; playerId: PlayerId; kind: NotifyKind; priority: 'low' | 'normal' | 'urgent';
   params: Record<string, string | number>; provinceId?: ProvinceId; createdAt: GameTime; read?: boolean; count?: number;

@@ -1,16 +1,16 @@
 /** การรบบนแผนที่ การยึดเมือง และการถอย */
-import { B } from '../balance.ts';
+import { B, UNITS } from '../balance.ts';
 import { th } from '../i18n/th.ts';
 import { HOUR, toGameDay } from '../time.ts';
 import { NEUTRAL, REBELS, type Army, type BattleSide, type GameState, type ProvinceId, type UnitKey } from '../types/index.ts';
 import { damageOnCapture } from './buildings.ts';
-import { fightRound, type BattleCtx, type Fighter } from './combat.ts';
+import { drown, fightRound, fortDamage, shell, type BattleCtx, type Fighter } from './combat.ts';
 import { alive, armiesAt, cancelEvent, gain, getModifier, isFlooded, isPlayer, level, nameOf, newId, news, notify, provincesOf, schedule, type Sim } from './core.ts';
-import { canAttackProvince, hostileAt } from './diplomacy.ts';
+import { canAttack, canAttackProvince, hostileAt } from './diplomacy.ts';
 import type { MapIndex } from './map.ts';
 import { findPath, removeArmy, setCourse } from './movement.ts';
 import { armyHp } from './power.ts';
-import { landCount, mkGroups } from './armies.ts';
+import { addGroups, boatsOf, carryOf, landCount, mkGroups } from './armies.ts';
 import { seasonMod } from './seasons.ts';
 import type { ResourceKey } from '../types/index.ts';
 
@@ -18,6 +18,7 @@ export function battleCtx(s: GameState, m: MapIndex, prov: ProvinceId, defender:
   const d = m.byId[prov], p = s.provinces[prov], holds = (p.owner ?? NEUTRAL) === defender || (defender === p.vassalOf);
   return {
     terrain: d.terrain, flooded: isFlooded(d, s.time), attackerAtkFlood: seasonMod('attackerAtk', d, toGameDay(s.time)), atSea: d.terrain === 'sea',
+    fort: holds && p.owner ? level(s, p, 'riverFort') : 0,
     wallLevel: holds ? (p.owner ? level(s, p, 'walls') : p.buildings.walls ?? 0) : 0, wallEffect: getModifier(s, p.owner, 'walls.effect').mult,
   };
 }
@@ -72,7 +73,7 @@ function endBattle({ s, m, rng }: Sim, prov: ProvinceId) {
   if (!b.rounds) return;
   const here = armiesAt(s, prov), has = (x: BattleSide) => here.some((a) => x.owners.includes(a.owner));
   const winner = has(b.att) && !has(b.def) ? 'att' : has(b.def) && !has(b.att) ? 'def' : 'draw';
-  const report = { id: b.id, provinceId: prov, at: s.time, rounds: b.rounds, att: b.att, def: b.def, winner } as const;
+  const report = { id: b.id, provinceId: prov, at: s.time, rounds: b.rounds, att: b.att, def: b.def, winner, ...(b.naval ? { naval: true } : {}) } as const;
   s.reports.push(report);
   if (s.reports.length > 150) s.reports.shift();
   for (const [side, won] of [[b.att, winner === 'att'], [b.def, winner === 'def']] as const) for (const o of side.owners) {
@@ -81,7 +82,25 @@ function endBattle({ s, m, rng }: Sim, prov: ProvinceId) {
       if (rng() < B.army.generalDeathOnLoss) a.groups = a.groups.filter((g) => g.key !== 'general');
     }
   }
+  if (b.naval && winner !== 'draw') { const [w, l] = winner === 'att' ? [b.att, b.def] : [b.def, b.att]; if (l.owners.some((o) => isPlayer(s, o))) news(s, 'seaBattle', { a: nameOf(s, w.owners[0]), b: nameOf(s, l.owners.find((o) => isPlayer(s, o))), province: m.byId[prov].name }); }
+  recover({ s, m }, prov, b.att); recover({ s, m }, prov, b.def);
   for (const a of here) delete a.startHp;
+}
+/** โรงหมอรักษาคน อู่เรือกู้เรือ: ฝ่ายที่ยังยืนอยู่ได้กำลังคืนบางส่วน */
+function recover({ s, m }: Pick<Sim, 's' | 'm'>, prov: ProvinceId, side: BattleSide) {
+  const near = [prov, ...m.adj[prov].map((n) => n.to)].map((id) => s.provinces[id]);
+  for (const o of side.owners) {
+    const host = isPlayer(s, o) && armiesAt(s, prov).filter((a) => a.owner === o);
+    if (!host || !host.length) continue;
+    const best = (k: 'clinic' | 'shipyard') => Math.max(0, ...near.filter((p) => p.owner === o).map((p) => level(s, p, k)));
+    const land = best('clinic') * B.support.clinic, boats = best('shipyard') * B.support.boatRepair;
+    for (const k of Object.keys(side.losses) as UnitKey[]) {
+      const isBoat = UNITS[k].cls === 'boat', n = k === 'general' ? 0 : Math.floor((side.losses[k]! * (isBoat ? boats : land)) / side.owners.length + 0.25);
+      // คืนเข้ากองที่มีหน่วยนี้อยู่แล้วก่อน และไม่เอาเรือไปปนกับทัพบก
+      const to = host.find((a) => a.groups.some((g) => g.key === k)) ?? host.find((a) => (isBoat ? boatsOf(a).length > 0 : !boatsOf(a).length));
+      if (n > 0 && to) addGroups(to.groups, mkGroups({ [k]: n }));
+    }
+  }
 }
 export function combatTick(sim: Sim) {
   const { s, m, rng } = sim;
@@ -92,6 +111,7 @@ export function combatTick(sim: Sim) {
     const ctx = battleCtx(s, m, prov, sides.def[0].owner);
     const r = fightRound(sides.att.map((a) => fighter(s, m, a, prov)), sides.def.map((a) => fighter(s, m, a, prov)), ctx, b.rounds === 0, rng);
     b.rounds++;
+    if (r.water) b.naval = true;
     [[b.att, sides.att, before[0]], [b.def, sides.def, before[1]]].forEach(([side, list, was]) => {
       const now = tally(list as Army[]), w = was as Partial<Record<UnitKey, number>>;
       for (const k of Object.keys(w) as UnitKey[]) if (w[k]! - (now[k] ?? 0)) (side as BattleSide).losses[k] = ((side as BattleSide).losses[k] ?? 0) + w[k]! - (now[k] ?? 0);
@@ -147,7 +167,7 @@ export function capture(sim: Sim, prov: ProvinceId, eventId: string) {
   damageOnCapture(p);
   if (p.build) { cancelEvent(s, p.build.id); delete p.build; }
   for (const r of p.recruits) cancelEvent(s, r.id);
-  p.recruits = []; delete p.vassalOf; delete p.disabled; p.wallDamage = 0;
+  p.recruits = []; delete p.vassalOf; delete p.blockade; delete p.disabled; p.wallDamage = 0;
   if (by === REBELS) {
     // กบฏคืนเมืองให้เจ้าของเดิมถ้ายังอยู่ ไม่อย่างนั้นเป็นเมืองอิสระ
     const core = Object.values(s.players).find((x) => x.kingdom === m.byId[prov].coreOf && x.eliminatedAt === undefined && x.id !== was);
@@ -179,6 +199,44 @@ function onLoss({ s, m }: Sim, pid: string, prov: ProvinceId) {
   } else if (pl.capital === prov) {
     // เสียเมืองหลวง: ราชสำนักย้ายไปเมืองที่คนมากที่สุด แต่ต้องจ่ายเงินสร้างวังใหม่เอง
     pl.capital = left.sort((a, b) => m.byId[b.id].points - m.byId[a.id].points || b.pop - a.pop)[0].id;
+  }
+}
+/** กองเรือศึกที่จอดในน่านน้ำติดเมืองข้าศึกโดยไม่มีเรือของเจ้าบ้านมาขวาง = ปิดปากน้ำ และป้อมริมน้ำยิงเรือที่ไม่มีใครสู้ */
+export function navalHour(sim: Sim) {
+  const { s, m } = sim, fleets: Record<ProvinceId, Army[]> = {};
+  for (const a of Object.values(s.armies)) {
+    if (a.leg || !isPlayer(s, a.owner)) continue;
+    const sea = m.byId[a.at].terrain === 'sea', boats = boatsOf(a).length > 0;
+    if (sea && !s.battles[a.at] && landCount(a) > carryOf(a.groups)) { drown(a); if (!a.groups.some((g) => g.key !== 'general')) { removeArmy(s, a.id); continue; } }
+    if (boats && !a.voyage) (fleets[a.at] ??= []).push(a);
+  }
+  for (const p of Object.values(s.provinces)) {
+    if (!p.owner) { delete p.blockade; continue; }
+    if (fleets[p.id] && !s.battles[p.id]) {
+      const dmg = fortDamage({ fort: level(s, p, 'riverFort'), wallEffect: getModifier(s, p.owner, 'walls.effect').mult }), foes = fleets[p.id].filter((a) => hostileAt(s, p, p.owner!, a.owner));
+      if (dmg && foes.length) {
+        shell(foes.map((a) => fighter(s, m, a, p.id)), dmg);
+        for (const o of new Set(foes.map((a) => a.owner))) notify(s, p.owner, 'fortFire', { province: m.byId[p.id].name, enemy: nameOf(s, o) }, p.id);
+        for (const a of foes) if (!a.groups.some((g) => g.key !== 'general')) removeArmy(s, a.id);
+        onProvinceChanged(sim, p.id);
+      }
+    }
+    let by: string | undefined;
+    for (const { to, edge } of m.adj[p.id]) {
+      if (by || edge.kind !== 'sea' || !fleets[to] || s.battles[to] || fleets[to].some((a) => a.owner === p.owner)) continue;
+      by = fleets[to].find((a) => canAttack(s, a.owner, p.owner!) && a.groups.some((g) => UNITS[g.key].cls === 'boat' && UNITS[g.key].gun))?.owner;
+    }
+    if (by) {
+      if (p.blockade !== by) {
+        const name = m.byId[p.id].name, worth = (p.buildings.market ?? 0) + (p.buildings.customs ?? 0) + (p.buildings.fishery ?? 0);
+        p.blockade = by;
+        if (worth) { notify(s, p.owner, 'blockaded', { province: name, enemy: nameOf(s, by) }, p.id); if (m.byId[p.id].points >= 5) news(s, 'blockade', { a: nameOf(s, by), b: nameOf(s, p.owner), province: name }); }
+      }
+      gain(s, s.players[by], 'coin', (B.naval.raid * (level(s, p, 'market') + level(s, p, 'customs'))) / 24);
+    } else if (p.blockade) {
+      delete p.blockade;
+      if ((p.buildings.market ?? 0) + (p.buildings.customs ?? 0) + (p.buildings.fishery ?? 0)) notify(s, p.owner, 'blockadeEnd', { province: m.byId[p.id].name }, p.id);
+    }
   }
 }
 /** ทัพกบฏและทัพอิสระที่ไม่มีหน้าที่แล้วกลับบ้าน */

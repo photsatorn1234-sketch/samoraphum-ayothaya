@@ -4,7 +4,7 @@ import { HOUR, toGameDay } from '../time.ts';
 import type { Army, Edge, EdgeKind, GameState, PlayerId, Pt, ProvinceId, ProvinceState } from '../types/index.ts';
 import type { MapIndex } from './map.ts';
 import { armiesAt, cancelByRef, fail, getModifier, isPlayer, level, notify, ok, schedule, type Result, type Sim } from './core.ts';
-import { boatsOf, landCount } from './armies.ts';
+import { boatsOf, carryOf, landCount } from './armies.ts';
 import { canAttackProvince, canPass, hostileAt } from './diplomacy.ts';
 import { seasonMod } from './seasons.ts';
 import { onProvinceChanged } from './conquest.ts';
@@ -17,7 +17,7 @@ export function armySpeed(s: GameState, a: Army, water: boolean): number {
 export function edgeBlocked(a: Army, kind: EdgeKind): string | undefined {
   const boats = boatsOf(a);
   if (kind === 'land' || kind === 'pass') return boats.length ? th.err.boats : undefined;
-  if (!boats.length || boats.reduce((n, g) => n + g.count * (UNITS[g.key].carry ?? 0), 0) < landCount(a)) return th.err.needBoats;
+  if (!boats.length || carryOf(boats) < landCount(a)) return th.err.needBoats;
   if (kind === 'sea' && boats.some((g) => !UNITS[g.key].seagoing)) return th.err.needBoats;
   return undefined;
 }

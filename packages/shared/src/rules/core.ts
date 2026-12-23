@@ -41,7 +41,7 @@ export const seasonAt = (t: GameTime): Season => season(toGameDay(t));
 export const isFlooded = (p: Province, t: GameTime) => p.floodable && seasonAt(t) === 'flood';
 export const isCaptured = (m: MapIndex, s: GameState, p: ProvinceState) => !!p.owner && !!s.players[p.owner] && m.byId[p.id].coreOf !== s.players[p.owner].kingdom;
 
-const URGENT: NotifyKind[] = ['attacked', 'cityTaken', 'cityLost', 'warDeclared', 'vassalAttacked', 'eliminated'];
+const URGENT: NotifyKind[] = ['attacked', 'cityTaken', 'cityLost', 'warDeclared', 'vassalAttacked', 'eliminated', 'blockaded'];
 const LOW: NotifyKind[] = ['armyArrived', 'recruitDone', 'marketTrade', 'voyageHome'];
 export function notify(s: GameState, playerId: string | undefined, kind: NotifyKind, params: GameNotification['params'] = {}, provinceId?: string) {
   if (!isPlayer(s, playerId) || s.players[playerId].control === 'ai') return;

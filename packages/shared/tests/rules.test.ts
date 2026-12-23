@@ -121,14 +121,14 @@ describe('ฤดูกาล (P10)', () => {
   it('เดือน 11 คือน้ำหลาก', () => { expect(g.season(11)).toBe('flood'); expect(g.lunarMonth(13)).toBe(1); });
   it('ล้อมเมืองน้ำท่วม 24 ชม. เสีย HP ราว 21%', () => {
     const s = fresh((x) => { x.time = 9 * D; x.events = []; g.schedule(x, 9 * D + H, 'hour'); g.setRelation(x, 'A', 'B', 'truce'); }), a = army(s, 'B', 'a1', { levy: 10 });
-    expect(1 - run(s, 10 * D).armies[a.id].groups[0].hpPool / 200).toBeCloseTo(0.214, 2);
+    expect(1 - run(s, 10 * D).armies[a.id].groups[0].hpPool / (g.UNITS.levy.hp * 10)).toBeCloseTo(0.214, 2);
   });
 });
 
 describe('ตำรา (P11)', () => {
   it('ขั้น 3 ก่อนวันที่ 12 ไม่ได้', () => { const s = fresh(); s.players.A.research = ['treatise', 'matchlock']; expect(g.canResearch(s, 'A', 'gunElephant').ok).toBe(false); s.time = 11 * D; expect(g.canResearch(s, 'A', 'gunElephant').ok).toBe(true); });
   it('ได้ปืนไฟแล้วเกณฑ์ทหารปืนไฟได้', () => { const s = fresh(); Object.assign(s.provinces.a1.buildings, { barracks: 3, powderWorks: 1 }); expect(g.canRecruit(s, map, 'A', 'a1', 'musketeer').ok).toBe(false); s.players.A.research = ['treatise', 'matchlock']; expect(g.canRecruit(s, map, 'A', 'a1', 'musketeer').ok).toBe(true); });
-  it('getModifier รวมอาณาจักรและตำรา', () => { const s = fresh(); s.players.A.research = ['weirs', 'fairs']; expect(g.getModifier(s, 'A', 'production.coin').mult).toBeCloseTo(1.21); expect(g.getModifier(s, 'A', 'production.rice').mult).toBeCloseTo(1.1); });
+  it('getModifier รวมอาณาจักรและตำรา', () => { const s = fresh(); s.players.A.research = ['weirs', 'fairs']; expect(g.getModifier(s, 'A', 'production.coin').mult).toBeCloseTo(1.265); expect(g.getModifier(s, 'A', 'production.rice').mult).toBeCloseTo(1.155); });
 });
 
 describe('การทูต (P12)', () => {

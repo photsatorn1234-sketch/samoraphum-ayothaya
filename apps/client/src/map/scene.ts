@@ -1,14 +1,15 @@
 import Phaser from 'phaser';
-import { KINGDOMS, NEUTRAL, REBELS, findPath, positionAt, th, unitCount, type Army, type Province } from 'shared';
+import { KINGDOMS, NEUTRAL, REBELS, boatsOf, findPath, positionAt, th, unitCount, type Army, type Province } from 'shared';
 import { gameNow, map, useGame } from '../store.ts';
-import { Fx } from './fx.ts';
+import { Fx, isNaval } from './fx.ts';
 import { Trails } from './trails.ts';
 import { contains, paintBase, paintPolitical, politicalKey } from './paint.ts';
 
-type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; who: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; seed: number };
+type Flag = { box: Phaser.GameObjects.Container; cloth: Phaser.GameObjects.Graphics; text: Phaser.GameObjects.Text; who: Phaser.GameObjects.Text; key: string; w: number; col: number; mine: boolean; picked: boolean; boat: boolean; seed: number };
 type Path = { pts: { x: number; y: number }[]; col: number; a: number };
 const hex = (s: string) => Phaser.Display.Color.HexStringToColor(s).color;
 const def = map.def;
+const HULL = [[-17, -4], [-10, 1], [10, 1], [17, -4], [12, 7], [-12, 7]].map(([x, y]) => new Phaser.Math.Vector2(x, y));
 
 export class MapScene extends Phaser.Scene {
   private political!: Phaser.Textures.CanvasTexture;
@@ -145,13 +146,13 @@ export class MapScene extends Phaser.Scene {
       const cloth = this.add.graphics(), text = this.add.text(5, -21, '', { fontFamily: 'Sarabun', fontSize: '13px', fontStyle: 'bold', color: '#fff6df' }).setOrigin(0, 0.5).setResolution(Math.min(2, devicePixelRatio));
       // ชื่ออาณาจักรใต้ธง ขึ้นเฉพาะทัพของผู้อื่นที่กำลังเดิน
       const col = '#' + Trails.color(v!, a.owner).toString(16).padStart(6, '0'), who = this.add.text(0, 4, a.owner === REBELS ? 'กบฏ' : v!.players[a.owner] ? th.kingdom[v!.players[a.owner].kingdom].replace('กรุงศรี', '') : '', { fontFamily: 'Sarabun', fontSize: '12px', fontStyle: 'bold', color: '#fff6df', stroke: col, strokeThickness: 4, padding: { top: 4, bottom: 2 } }).setOrigin(0.5, 0).setResolution(Math.min(2, devicePixelRatio)).setVisible(false);
-      f = { cloth, text, who, box: this.add.container(0, 0, [cloth, text, who]).setDepth(8), key: '', w: 24, col: 0, mine: false, picked: false, seed: Math.random() * 6 }; this.flags.set(a.id, f);
+      f = { cloth, text, who, box: this.add.container(0, 0, [cloth, text, who]).setDepth(8), key: '', w: 24, col: 0, mine: false, picked: false, boat: false, seed: Math.random() * 6 }; this.flags.set(a.id, f);
     }
-    const label = a.approx ? { small: 'น้อย', medium: 'กลาง', large: 'ใหญ่' }[a.approx] : String(unitCount(a)), key = `${label}${a.owner}${picked}${!!a.voyage}`;
+    const label = a.approx ? { small: 'น้อย', medium: 'กลาง', large: 'ใหญ่' }[a.approx] : String(unitCount(a)), boat = boatsOf(a).length > 0 || map.byId[a.at].terrain === 'sea' || (!!a.leg && map.byId[a.leg.to].terrain === 'sea'), key = `${label}${a.owner}${picked}${!!a.voyage}${boat}`;
     if (f.key === key) return;
     f.key = key; f.text.setText(label);
     const col = a.owner === NEUTRAL ? '#77705f' : a.owner === REBELS ? '#2b2b2b' : KINGDOMS[v!.players[a.owner].kingdom].color;
-    f.w = Math.max(24, f.text.width + 16); f.col = hex(col); f.mine = a.owner === v!.me; f.picked = picked;
+    f.w = Math.max(24, f.text.width + 16); f.col = hex(col); f.mine = a.owner === v!.me; f.picked = picked; f.boat = boat;
     this.cloth(f, 0, 0); f.box.setDepth(f.mine ? 9 : 8);
   }
   /** ธงชายแฉก ผืนธงพลิ้วแรงขึ้นไปทางปลาย hop คือจังหวะก้าวตอนเดินทัพ */
@@ -163,6 +164,8 @@ export class MapScene extends Phaser.Scene {
     const pts = [[1, -31], [w / 3, -31], [(w * 2) / 3, -31], [w, -31], [w - 6, -21], [w, -11], [(w * 2) / 3, -11], [w / 3, -11], [1, -11]].map(([x, t]) => new Phaser.Math.Vector2(x, t + y(x)));
     g.fillStyle(f.col, 1).fillPoints(pts, true).lineStyle(f.mine ? 2 : 1.2, f.mine ? 0xf6d26b : 0x2c1a16, 1).strokePoints(pts, true);
     g.fillStyle(0xe2b04a, 1).fillCircle(0, -34, 2.6);
+    // กองเรือมีลำเรือรองใต้เสาธง หัวและท้ายงอน
+    if (f.boat) g.fillStyle(0x5a2f1c, 1).lineStyle(1.4, 0xf3e7c6, 1).fillPoints(HULL, true).strokePoints(HULL, true);
   }
   override update() {
     const s = useGame.getState(), v = s.view, cam = this.cameras.main;
@@ -174,7 +177,7 @@ export class MapScene extends Phaser.Scene {
         const a = v.armies[id]; if (!a) continue;
         const p = positionAt(map, a, now);
         let dx = 0, dy = 0;
-        if (!a.leg) { const n = (stack[a.at] = (stack[a.at] ?? -1) + 1); dx = (n * 13 - 4) / z; dy = ((n % 2) * 7 - 6) / z; }
+        if (!a.leg) { const n = (stack[a.at] = (stack[a.at] ?? -1) + 1); dx = (n * 13 - 4) / z; dy = ((n % 2) * 7 - 6) / z; if (v.battles[a.at] && isNaval(v, a.at)) { const side = v.battles[a.at].att.owners.includes(a.owner) ? -1 : 1; dx = (side * (24 + n * 5)) / z; } }
         f.who.setVisible(!!a.leg && a.owner !== v.me && z > 0.6);
         f.box.setPosition(p.x + dx, p.y + dy).setScale(1 / z);
       }
@@ -191,7 +194,9 @@ export class MapScene extends Phaser.Scene {
     }
     this.marks.clear();
     const beat = s.motion ? 0.5 + 0.5 * Math.sin(this.time.now / 260) : 0.5;
-    for (const id of Object.keys(v.battles)) { const c = map.byId[id].center; this.marks.lineStyle(3 / z, 0xd8402a, 0.5 + beat * 0.5).strokeCircle(c.x, c.y, (20 + beat * 5) / z); this.marks.lineStyle(3 / z, 0xfff0d0, 1); for (const q of [-1, 1]) this.marks.lineBetween(c.x - (q * 8) / z, c.y + 26 / z, c.x + (q * 8) / z, c.y + 12 / z); }
+    for (const id of Object.keys(v.battles)) { const c = map.byId[id].center; this.marks.lineStyle(3 / z, 0xd8402a, 0.5 + beat * 0.5).strokeCircle(c.x, c.y, (20 + beat * 5) / z); if (isNaval(v, id) && s.motion) continue; this.marks.lineStyle(3 / z, 0xfff0d0, 1); for (const q of [-1, 1]) this.marks.lineBetween(c.x - (q * 8) / z, c.y + 26 / z, c.x + (q * 8) / z, c.y + 12 / z); }
+    // ปากน้ำที่ถูกปิด: สายโซ่สีของผู้ปิดล้อมเมือง
+    for (const p of Object.values(v.provinces)) if (p.blockade && v.players[p.blockade]) { const c = map.byId[p.id].center, R = 17 / z, col = hex(KINGDOMS[v.players[p.blockade].kingdom].color); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; this.marks.lineStyle(4.5 / z, 0xf3e7c6, 1).strokeCircle(c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, 3 / z).lineStyle(2.4 / z, col, 1).strokeCircle(c.x + Math.cos(a) * R, c.y + Math.sin(a) * R, 3 / z); } }
     if (s.province) { const p = map.byId[s.province]; this.marks.lineStyle(2.6 / Math.sqrt(z), 0xf6d26b, 1).strokePoints(p.polygon.map((q) => new Phaser.Math.Vector2(q.x, q.y)), true); }
     if (this.drag?.box && this.drag.moved) { const a = cam.getWorldPoint(this.drag.x, this.drag.y), b = cam.getWorldPoint(this.input.activePointer.x, this.input.activePointer.y); this.marks.lineStyle(2 / z, 0xf6d26b, 1).strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(a.x - b.x), Math.abs(a.y - b.y)); }
   }

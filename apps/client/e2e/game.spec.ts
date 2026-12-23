@@ -169,3 +169,29 @@ test('เสียงดังในเกม ปิดได้จากแถ�
   await p.reload(); await begin(p); await gear.click(); await expect(p.getByRole('slider', { name: 'ดนตรี' })).toHaveValue('0');
   expect(errs).toEqual([]);
 });
+test('สิ่งก่อสร้างแยกหมวด ลงเรือ ศึกทางน้ำ และปิดปากน้ำแสดงบนจอ', async ({ page: p }) => {
+  const errs = watch(p); await p.goto('/'); await p.getByRole('radio', { name: 'ปัตตานี' }).click(); await p.getByRole('button', { name: /^เริ่ม/ }).click(); await expect(p.locator('canvas')).toBeVisible({ timeout: 20000 });
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); });
+  await p.getByRole('tab', { name: /ก่อสร้าง/ }).click();
+  for (const n of ['ทำกิน', 'การทหาร', 'ป้องกันเมือง', 'ทางน้ำ']) await expect(p.getByRole('region', { name: n })).toBeVisible();
+  await expect(p.getByRole('region', { name: 'ทางน้ำ' }).getByText('ป้อมปืนริมน้ำ')).toBeVisible(); await noOverflow(p);
+  await p.getByRole('region', { name: 'ทางน้ำ' }).scrollIntoViewIfNeeded(); await p.screenshot({ path: test.info().outputPath('build.png') });
+  // เรือที่จอดกับทัพบกในเมืองเดียวกันรวมเป็นทัพที่ลงเรือได้
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(), v = g.view, a = Object.values<any>(v.armies).find((x) => x.owner === 'me' && x.at === v.players.me.capital && !x.groups.some((u: any) => u.key === 'warGalley')); g.pickArmies([a.id]); });
+  await expect(p.getByText(/มีเรือจอดที่นี่/)).toBeVisible(); await p.getByRole('button', { name: /รวมกับอีก/ }).click(); await expect(p.getByText('บรรทุก', { exact: true })).toBeVisible();
+  await p.screenshot({ path: test.info().outputPath('aboard.png') });
+  // วาดศึกทางน้ำกับการปิดปากน้ำจากสถานะที่กำหนดเอง ตอนพักเวลา
+  await p.evaluate(() => {
+    const store = (window as unknown as W).game, g = store.getState(), v = structuredClone(g.view), cap = v.players.me.capital; g.pickArmies([]);
+    v.provinces[cap].blockade = 'ai-nst'; const mine = Object.values<any>(v.armies).find((x) => x.owner === 'me' && x.groups.some((u: any) => u.key === 'warGalley')); const sea = v.visible.find((id: string) => id >= 'p183' && id <= 'p202');
+    mine.at = sea; v.armies.foe = { ...structuredClone(mine), id: 'foe', owner: 'ai-nst', at: sea }; v.battles[sea] = { id: 'b', provinceId: sea, startedAt: v.time, rounds: 1, naval: true, defender: 'ai-nst', att: { owners: ['me'], start: { warGalley: 3 }, losses: {} }, def: { owners: ['ai-nst'], start: { warGalley: 3 }, losses: {} } };
+    v.reports.push({ id: 'r', provinceId: sea, at: v.time, rounds: 5, naval: true, winner: 'att', att: { owners: ['me'], start: { warGalley: 3 }, losses: { warGalley: 1 } }, def: { owners: ['ai-nst'], start: { warGalley: 3 }, losses: { warGalley: 3 } } });
+    v.notifications.push({ id: 'n', kind: 'fortFire', priority: 'normal', params: {}, provinceId: cap, createdAt: v.time, read: true }); g.set({ view: v }); g.foldAll(true); g.look(sea);
+  });
+  await p.waitForTimeout(1100); await p.screenshot({ path: test.info().outputPath('seabattle.png') });
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.foldAll(false); g.pickProvince(g.view.players.me.capital); });
+  await expect(p.getByText(/ปิดปากน้ำอยู่/)).toBeVisible(); await noOverflow(p); await p.screenshot({ path: test.info().outputPath('blockade.png') });
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.set({ newsTab: 'battles' }); g.open('news'); }); await expect(p.locator('.issue .tag.wet')).toHaveText('ทางน้ำ');
+  await p.evaluate(() => (window as unknown as W).game.getState().open('rank')); await expect(p.getByText(/คะแนนที่ต้องใช้จะลดลงทุกวัน/)).toBeVisible();
+  expect(errs).toEqual([]);
+});

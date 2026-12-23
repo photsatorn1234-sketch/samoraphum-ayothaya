@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { B, RESOURCE_KEYS, computeDailyIncome, isPlayer, lunarMonth, mapPoints, nameOf, season, stockCap, th, toGameDay, toGameHour, unitCount, armiesOf } from 'shared';
+import { RESOURCE_KEYS, computeDailyIncome, isPlayer, lunarMonth, nameOf, pointsToWin, season, stockCap, th, toGameDay, toGameHour, unitCount, armiesOf } from 'shared';
 import { Nav, Res } from './icons.tsx';
 import { SPEEDS } from './net/connection.ts';
 import { ArmyPanel, MoveBar } from './panels/Army.tsx';
@@ -21,7 +21,7 @@ function TopBar() {
     <div className="when"><b>วันที่ {day}</b><span>{th.months[lunarMonth(day) - 1]} {String(toGameHour(now)).padStart(2, '0')}:00</span><span className={`season ${season(day)}`}>{th.season[season(day)]}</span></div>
     <ul className="res" hidden={folded.top}>{RESOURCE_KEYS.map((k) => <li key={k} title={`${th.resource[k]} ความจุ ${num(cap[k])}`} className={inc.net[k] < -0.5 ? 'down' : ''}><Res k={k} /><span className="sr">{th.resource[k]}</span><Stock n={me.stock[k]} rate={inc.net[k]} /><small>{k === 'elephant' ? `+${inc.net[k].toFixed(1)}` : signed(inc.net[k])}</small></li>)}
       <li title="ไพร่พลที่เกณฑ์ได้"><Res k="manpower" /><span className="sr">ไพร่พล</span><Stock n={me.manpower} rate={inc.manpower} /><small>{signed(inc.manpower)}</small></li>
-      <li title="คะแนนอำนาจ"><Res k="points" /><span className="sr">คะแนนอำนาจ</span><b>{me.points}</b><small>/ {Math.ceil(mapPoints(map) * B.victory.solo)}</small></li></ul>
+      <li title="คะแนนอำนาจ"><Res k="points" /><span className="sr">คะแนนอำนาจ</span><b>{me.points}</b><small>/ {pointsToWin(map, day)}</small></li></ul>
     <div className="tools"><button className="icon" aria-pressed={!on} aria-label={on ? 'ปิดเสียงทั้งหมด' : 'เปิดเสียง'} title={on ? 'ปิดเสียงทั้งหมด' : 'เปิดเสียง'} onClick={() => useGame.getState().setAudio({ on: !on })}><Nav k={on ? 'sound' : 'mute'} /></button><button className="icon" aria-pressed={all} aria-label={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด'} title={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด ดูแผนที่เต็มจอ'} onClick={() => useGame.getState().foldAll(!all)}><Nav k={all ? 'restore' : 'clear'} /></button><Fold k="top" name="แถบทรัพยากร" up /></div>
   </header>;
 }
@@ -58,7 +58,7 @@ function End() {
   const v = useView(), seen = useGame((s) => s.endSeen), { set, leave } = useGame.getState(), r = v.result, out = v.players[v.me].eliminatedAt !== undefined;
   if (seen || (!r && !out)) return null;
   const won = r?.winners.includes(v.me);
-  return <div className="modal"><div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถือครองครึ่งแผ่นดิน' : 'สหพันธมิตรถือครอง 65%'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><Ranking need={Math.ceil(mapPoints(map) * B.victory.solo)} /><div className="acts"><button className="main" onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
+  return <div className="modal"><div className="end"><h1>{r ? (won ? 'บ้านเมืองเป็นของคุณ' : `${r.winners.map((w) => nameOf(v, w)).join(' และ ')}ครองแผ่นดิน`) : 'อาณาจักรสิ้นอำนาจ'}</h1><p>{r ? `จบวันที่ ${r.day} ${r.reason === 'time' ? 'ครบกำหนดเวลา' : r.reason === 'solo' ? 'ถึงคะแนนครองแผ่นดินก่อนใคร' : 'สหพันธมิตรถึงคะแนนครองแผ่นดินร่วมกัน'}` : 'คุณเสียเมืองทั้งหมด แต่ยังดูต่อได้'}</p><Ranking need={pointsToWin(map, toGameDay(v.time))} /><div className="acts"><button className="main" onClick={leave}>กลับหน้าแรก</button><button onClick={() => set({ endSeen: true })}>ดูแผนที่ต่อ</button></div></div></div>;
 }
 const PANELS: Record<Panel, () => ReactNode> = { research: ResearchPanel, diplomacy: DiplomacyPanel, trade: TradePanel, spies: SpiesPanel, news: NewsPanel, rank: RankPanel, settings: SettingsPanel };
 export function Hud() {

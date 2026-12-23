@@ -1,7 +1,7 @@
 /** เสียงทั้งหมดสังเคราะห์สดด้วย Web Audio ไม่ใช้ไฟล์เสียงภายนอก ทำนองแต่งใหม่จากการสุ่มในบันไดเสียงไทย */
 export type AudioPrefs = { on: boolean; music: number; fx: number; amb: number };
-export type Sfx = 'click' | 'deny' | 'coin' | 'build' | 'done' | 'recruit' | 'march' | 'arrive' | 'page' | 'learned' | 'letter' | 'offer' | 'gong' | 'war' | 'peace' | 'win' | 'lose' | 'taken' | 'lost' | 'spy' | 'triumph' | 'fall' | 'clash';
-export type Scene = { play: boolean; mode: 'peace' | 'war'; battle: boolean; season: 'dry' | 'earlyRain' | 'flood' };
+export type Sfx = 'click' | 'deny' | 'coin' | 'build' | 'done' | 'recruit' | 'march' | 'arrive' | 'page' | 'learned' | 'letter' | 'offer' | 'gong' | 'war' | 'peace' | 'win' | 'lose' | 'taken' | 'lost' | 'spy' | 'triumph' | 'fall' | 'clash' | 'cannon' | 'blockade' | 'seafight';
+export type Scene = { play: boolean; mode: 'peace' | 'war'; battle: boolean; /** ศึกของเราเป็นศึกทางน้ำ */ naval: boolean; season: 'dry' | 'earlyRain' | 'flood' };
 
 const KEY = 'samo-audio';
 const level = (x: unknown, d: number) => (typeof x === 'number' && x >= 0 && x <= 1 ? x : d);
@@ -38,6 +38,7 @@ export function createKit(ctx: BaseAudioContext) {
     knock: (to: AudioNode, t: number, v = 1) => { osc(to, t, 720, 0.2 * v, 0.07, { to: 520 }); hiss(to, t, 'bandpass', 2300, 0.18 * v, 0.03); },
     blade: (to: AudioNode, t: number, v = 1) => { const f = 1500 + Math.random() * 900; for (const [k, g] of [[1, 1], [1.52, 0.7], [2.31, 0.4]]) osc(to, t, f * k, 0.05 * g * v, 0.28); hiss(to, t, 'highpass', 4200, 0.07 * v, 0.05); },
     cannon: (to: AudioNode, t: number, v = 1) => { osc(to, t, 95, 0.4 * v, 0.7, { to: 36, bend: 0.3 }); hiss(to, t, 'lowpass', 1300, 0.4 * v, 0.8, { to: 160 }); },
+    splash: (to: AudioNode, t: number, v = 1) => { hiss(to, t, 'bandpass', 900, 0.22 * v, 0.5, { attack: 0.03, to: 2600 }); hiss(to, t + 0.08, 'highpass', 3200, 0.05 * v, 0.6, { attack: 0.05 }); },
     bird: (to: AudioNode, t: number, v = 1) => { const f = 2300 + Math.random() * 1500, n = 2 + Math.floor(Math.random() * 4); for (let i = 0; i < n; i++) osc(to, t + i * 0.13, f, 0.035 * v, 0.08, { to: f * (1.15 + Math.random() * 0.25), attack: 0.015 }); },
     thunder: (to: AudioNode, t: number, v = 1) => hiss(to, t, 'lowpass', 260, 0.3 * v, 3.2, { to: 70, attack: 0.25 }),
   };
@@ -63,6 +64,9 @@ export function createKit(ctx: BaseAudioContext) {
     triumph: (o, t) => { [0, 2, 4, 7, 9, 11, 14].forEach((n, i) => { I.ranat(o, t + i * 0.16, n, 1.2); I.khong(o, t + i * 0.16, n, 0.7); }); [0.96, 1.4, 1.84].forEach((d) => { I.drum(o, t + d, true, 0.8); I.ching(o, t + d, true, 1.2); }); I.gong(o, t + 1.84, 1); },
     fall: (o, t) => { [7, 5, 4, 2, 0].forEach((n, i) => I.khlui(o, t + i * 0.5, n - 2, 0.6, 1.5)); I.gong(o, t + 2.5, 0.9); },
     clash: (o, t) => { for (let i = 0; i < 4; i++) I.blade(o, t + Math.random() * 1.1, 0.9); I.drum(o, t + Math.random() * 0.4, true, 0.35); if (Math.random() < 0.4) I.cannon(o, t + Math.random(), 0.55); },
+    cannon: (o, t) => { I.cannon(o, t, 0.9); I.splash(o, t + 0.55, 0.9); I.cannon(o, t + 0.8, 0.7); I.splash(o, t + 1.4, 0.7); },
+    blockade: (o, t) => { I.horn(o, t, 165, 0.7, 0.9); I.horn(o, t + 0.8, 165, 0.7, 0.9); I.cannon(o, t + 0.5, 0.7); I.splash(o, t + 1.1, 0.8); I.gong(o, t + 1.5, 0.7); },
+    seafight: (o, t) => { const d = Math.random() * 0.5; I.cannon(o, t + d, 0.6); I.splash(o, t + d + 0.5, 0.8); if (Math.random() < 0.5) I.cannon(o, t + d + 0.9, 0.45); I.blade(o, t + Math.random(), 0.6); I.drum(o, t + Math.random() * 0.4, true, 0.35); },
   };
   /** เสียงก้องของลานวัง */
   const hall = () => { const c = ctx.createConvolver(), b = ctx.createBuffer(2, ctx.sampleRate * 1.8, ctx.sampleRate); for (let k = 0; k < 2; k++) { const x = b.getChannelData(k); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * (1 - i / x.length) ** 3.2; } c.buffer = b; return c; };
@@ -88,7 +92,7 @@ export function composer() {
 }
 
 type Live = { ctx: AudioContext; kit: Kit; all: GainNode; music: GainNode; fx: GainNode; amb: GainNode; rain: GainNode; meter: AnalyserNode };
-let live: Live | undefined, prefs = readAudio(), scene: Scene = { play: false, mode: 'peace', battle: false, season: 'dry' }, next = 0, clashAt = 0, natureAt = 0;
+let live: Live | undefined, prefs = readAudio(), scene: Scene = { play: false, mode: 'peace', battle: false, naval: false, season: 'dry' }, next = 0, clashAt = 0, natureAt = 0;
 const beat = composer(), last: Partial<Record<Sfx, number>> = {};
 const glide = (g: GainNode, x: number, s = 0.4) => g.gain.setTargetAtTime(x, g.context.currentTime, s);
 function mix() {
@@ -117,7 +121,7 @@ function pump() {
   const { ctx, kit, music, fx, amb } = live, t = ctx.currentTime, war = scene.mode === 'war' || scene.battle;
   if (next < t) next = t + 0.1;
   while (next < t + 0.45) { if (prefs.music > 0) next += beat(kit, music, next, war); else next += 0.3; }
-  if (scene.battle && t > clashAt) { kit.S.clash(fx, t + 0.05); clashAt = t + 1.6 + Math.random() * 2.2; }
+  if (scene.battle && t > clashAt) { (scene.naval ? kit.S.seafight : kit.S.clash)(fx, t + 0.05); clashAt = t + 1.6 + Math.random() * 2.2; }
   if (t > natureAt) { if (natureAt && prefs.amb > 0) { if (scene.season === 'dry') kit.I.bird(amb, t + 0.05); else if (Math.random() < (scene.season === 'flood' ? 0.45 : 0.2)) kit.I.thunder(amb, t + 0.05); } natureAt = t + 5 + Math.random() * 9; }
 }
 export function play(k: Sfx) {

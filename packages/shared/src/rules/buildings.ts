@@ -10,15 +10,23 @@ export const buildCost = (key: BuildingKey, lvl: number): Cost =>
 export const buildHours = (s: GameState, pid: PlayerId | undefined, key: BuildingKey, lvl: number) =>
   BUILDINGS[key].baseHours * B.build.timeGrowth ** (lvl - 1) * (key === 'temple' ? getModifier(s, pid, 'buildTime.temple').mult : 1);
 
+/** เหตุผลที่ทำเลนี้สร้างไม่ได้ไม่ว่าเมื่อไร */
+export function siteBlock(m: MapIndex, provinceId: string, key: BuildingKey): string | undefined {
+  const def = m.byId[provinceId], d = BUILDINGS[key];
+  if (d.terrainAllowed && !d.terrainAllowed.includes(def.terrain)) return `${th.err.terrain}: ต้องเป็น${d.terrainAllowed.map((t) => th.terrain[t]).join(' ')}`;
+  if (d.needsWater && !def.riverside && def.terrain !== 'coast' && !m.adj[provinceId].some((n) => n.edge.kind === 'sea')) return th.err.needWater;
+  if (d.needsResource && !def.resources.includes(d.needsResource)) return `${th.err.noSite}${th.resource[d.needsResource]}`;
+  return undefined;
+}
 /** คืนเหตุผลภาษาไทยถ้าสร้างไม่ได้ */
 export function canBuild(s: GameState, m: MapIndex, pid: PlayerId, provinceId: string, key: BuildingKey): Result {
-  const p = s.provinces[provinceId], def = m.byId[provinceId], d = BUILDINGS[key], pl = s.players[pid];
+  const p = s.provinces[provinceId], d = BUILDINGS[key], pl = s.players[pid];
   if (!p || p.owner !== pid) return fail(th.err.notYours);
   if (key === 'palace') return fail(th.err.invalid);
   const lvl = (p.buildings[key] ?? 0) + 1;
   if (lvl > d.maxLevel) return fail(th.err.maxLevel);
-  if (d.terrainAllowed && !d.terrainAllowed.includes(def.terrain)) return fail(`${th.err.terrain}: ต้องเป็น${d.terrainAllowed.map((t) => th.terrain[t]).join(' ')}`);
-  if (d.needsWater && !def.riverside && def.terrain !== 'coast' && !m.adj[provinceId].some((n) => n.edge.kind === 'sea')) return fail(th.err.needWater);
+  const site = siteBlock(m, provinceId, key);
+  if (site) return fail(site);
   if (p.build) return fail(th.err.busy);
   const own = provincesOf(s, pid);
   if (own.filter((x) => x.build).length >= own.length) return fail(th.err.queueFull);

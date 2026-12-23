@@ -22,9 +22,13 @@ export function createArmy(s: GameState, owner: string, at: string, groups: Unit
   return a;
 }
 export const isBoat = (k: UnitKey) => UNITS[k].cls === 'boat';
-export const boatsOf = (a: Army) => a.groups.filter((g) => isBoat(g.key));
-export const landCount = (a: Army) => a.groups.reduce((n, g) => n + (isBoat(g.key) || g.key === 'general' ? 0 : g.count), 0);
+export const boatsOf = (a: Pick<Army, 'groups'>) => a.groups.filter((g) => isBoat(g.key));
+export const landCount = (a: Pick<Army, 'groups'>) => a.groups.reduce((n, g) => n + (isBoat(g.key) || g.key === 'general' ? 0 : g.count), 0);
 
+/** จำนวนกองบกที่เรือในทัพบรรทุกได้ */
+export const carryOf = (groups: UnitGroup[]) => groups.reduce((n, g) => n + g.count * (UNITS[g.key].carry ?? 0), 0);
+/** เวลาเกณฑ์ในเมืองนี้ (ชั่วโมง) สนามฝึกช่วยให้เร็วขึ้น */
+export const recruitHours = (s: GameState, provinceId: string, key: UnitKey) => UNITS[key].hours * (1 - B.support.drillSpeed * level(s, s.provinces[provinceId], 'drillGround'));
 export function unitCost(s: GameState, pid: PlayerId, key: UnitKey): Cost {
   const mul = key === 'general' ? getModifier(s, pid, 'cost.general').mult : key === 'raftBoat' ? getModifier(s, pid, 'cost.raftBoat').mult : 1;
   return Object.fromEntries(Object.entries(UNITS[key].cost).map(([k, v]) => [k, Math.round(v! * mul)]));
@@ -50,7 +54,7 @@ export function orderRecruit({ s, m }: Sim, pid: PlayerId, provinceId: string, k
   if (!c.ok) return c;
   pay(s.players[pid], unitCost(s, pid, key), count);
   s.players[pid].manpower -= UNITS[key].manpower * count;
-  const q = s.provinces[provinceId].recruits, start = Math.max(s.time, ...q.map((r) => r.finishAt)), finishAt = start + UNITS[key].hours * HOUR;
+  const q = s.provinces[provinceId].recruits, start = Math.max(s.time, ...q.map((r) => r.finishAt)), finishAt = start + Math.round(recruitHours(s, provinceId, key) * HOUR);
   q.push({ id: schedule(s, finishAt, 'recruitDone', provinceId), key, count, finishAt });
   return ok;
 }
@@ -61,8 +65,12 @@ export function finishRecruit({ s, m }: Sim, provinceId: string, eventId: string
   const groups = mkGroups({ [r.key]: r.count });
   // เข้ากองที่จอดอยู่ เว้นแต่จะทำให้เรือกับทัพบกปนกันจนเดินไม่ได้
   const host = armiesAt(s, provinceId).find((a) => a.owner === p.owner && !a.voyage && (r.key === 'general' ? landCount(a) > 0 && !a.groups.some((g) => g.key === 'general') : boatsOf(a).length > 0 === isBoat(r.key)));
-  if (host) addGroups(host.groups, groups);
-  else if (r.key !== 'general') createArmy(s, p.owner, provinceId, groups);
+  const fresh = B.army.startMorale + B.support.drillMorale * level(s, p, 'drillGround');
+  if (host) {
+    const n = host.groups.reduce((k, g) => k + (g.key === 'general' ? 0 : g.count), 0);
+    if (fresh > host.armyMorale && r.key !== 'general') host.armyMorale += ((fresh - host.armyMorale) * r.count) / (n + r.count);
+    addGroups(host.groups, groups);
+  } else if (r.key !== 'general') createArmy(s, p.owner, provinceId, groups).armyMorale = fresh;
   else { const a = createArmy(s, p.owner, provinceId, [...mkGroups({ levy: 1 }), ...groups]); a.stance = 'defensive'; }
   notify(s, p.owner, 'recruitDone', { unit: th.unit[r.key], count: r.count, province: m.byId[provinceId].name }, provinceId);
 }
@@ -74,13 +82,17 @@ const mine = (s: GameState, pid: PlayerId, id: string): Army | string => {
   if (a.voyage) return th.err.onVoyage;
   return a;
 };
-export function splitArmy({ s }: Sim, pid: PlayerId, armyId: string, take: Partial<Record<UnitKey, number>>): Result<string> {
+export function splitArmy({ s, m }: Sim, pid: PlayerId, armyId: string, take: Partial<Record<UnitKey, number>>): Result<string> {
   const a = mine(s, pid, armyId);
   if (typeof a === 'string') return fail(a);
   const keys = (Object.keys(take) as UnitKey[]).filter((k) => take[k]! > 0), groups: UnitGroup[] = [];
   const total = a.groups.reduce((n, g) => n + (g.key === 'general' ? 0 : g.count), 0), taken = keys.reduce((n, k) => n + (k === 'general' ? 0 : take[k]!), 0);
   if (!taken || taken >= total) return fail(th.err.badSplit);
   for (const k of keys) { const g = a.groups.find((x) => x.key === k); if (!g || !Number.isInteger(take[k]) || take[k]! > g.count) return fail(th.err.badSplit); }
+  if (m.byId[a.at].terrain === 'sea') {
+    const part = keys.map((k) => ({ key: k, count: take[k]!, hpPool: 0 })), rest = a.groups.map((g) => ({ ...g, count: g.count - (take[g.key] ?? 0) }));
+    for (const g of [part, rest]) if (carryOf(g) < landCount({ groups: g })) return fail(th.err.drown);
+  }
   for (const k of keys) {
     const g = a.groups.find((x) => x.key === k)!, hp = (g.hpPool * take[k]!) / g.count;
     groups.push({ key: k, count: take[k]!, hpPool: hp });

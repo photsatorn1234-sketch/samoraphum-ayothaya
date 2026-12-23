@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  B, KINGDOMS, MISSIONS, PORTS, RESEARCH, RESOURCE_KEYS, averagePrice, canResearch, cargoCap, fill, getRelation, hasFeature, hasPort, mapPoints, missionChance, nameOf, provincesOf, quoteAtPort, quoteForeign, ranking,
+  B, KINGDOMS, MISSIONS, PORTS, RESEARCH, RESOURCE_KEYS, averagePrice, canResearch, cargoCap, fill, getRelation, hasFeature, hasPort, pointsToWin, missionChance, nameOf, provincesOf, quoteAtPort, quoteForeign, ranking,
   researchCost, researchHours, spyCost, spyTravelMinutes, th, toGameDay, warsOf, sameCoalition, sideNames, type BattleSide, type Cost, type MissionKind, type PlayerId, type PortId, type ProposalKind, type ResearchBranch, type ResearchKey, type ResourceKey, type UnitKey,
 } from 'shared';
 import { Res } from '../icons.tsx';
@@ -107,7 +107,7 @@ export function NewsPanel() {
     {tab === 'news' && ([...v.news].reverse().map((n) => <article key={n.day} className="issue"><h3>วันที่ {n.day} {th.months[(n.day - 1) % 12]}</h3>{n.items.length ? <ul>{n.items.map((i, k) => <li key={k}>{fill(th.news[i.kind] ?? '', i.params)}</li>)}</ul> : <p className="muted">บ้านเมืองสงบ</p>}</article>))}
     {tab === 'news' && !v.news.length && <p className="tip">ใบบอกข่าวฉบับแรกออกเมื่อขึ้นวันใหม่</p>}
     {tab === 'alerts' && (mine.length ? mine.map((n) => <button key={n.id} className={`row ${n.priority}`} disabled={!n.provinceId} onClick={() => n.provinceId && look(n.provinceId)}><span>{notifyText(n)}</span><small>วันที่ {toGameDay(n.createdAt)}</small></button>) : <p className="tip">ยังไม่มีการแจ้งเตือน</p>)}
-    {tab === 'battles' && ([...v.reports].reverse().map((r) => <article key={r.id} className="issue"><h3><button className="link" onClick={() => look(r.provinceId)}>ศึก{map.byId[r.provinceId].name}</button> <small>วันที่ {toGameDay(r.at)} รบ {r.rounds} ชม.</small></h3><div className="book"><Side s={r.att} role="ฝ่ายบุก" won={r.winner === 'att'} /><Side s={r.def} role="ฝ่ายรับ" won={r.winner === 'def'} /></div></article>))}
+    {tab === 'battles' && ([...v.reports].reverse().map((r) => <article key={r.id} className="issue"><h3><button className="link" onClick={() => look(r.provinceId)}>ศึก{map.byId[r.provinceId].name}</button> {r.naval && <span className="tag wet">ทางน้ำ</span>} <small>วันที่ {toGameDay(r.at)} รบ {r.rounds} ชม.</small></h3><div className="book"><Side s={r.att} role="ฝ่ายบุก" won={r.winner === 'att'} /><Side s={r.def} role="ฝ่ายรับ" won={r.winner === 'def'} /></div></article>))}
     {tab === 'battles' && !v.reports.length && <p className="tip">ยังไม่มีศึก</p>}
     {tab === 'chat' && <Chat />}</Panel>;
 }
@@ -129,8 +129,8 @@ function Chat() {
 }
 
 export function RankPanel() {
-  const total = mapPoints(map), need = Math.ceil(total * B.victory.solo);
-  return <Panel title="อันดับอำนาจ" sub={`ชนะเมื่อถึง ${need} คะแนน หรือนำอยู่เมื่อจบวันที่ ${B.victory.lastDay}`} onClose={close}><Ranking need={need} /></Panel>;
+  const now = useNow(), day = toGameDay(now), need = pointsToWin(map, day), next = pointsToWin(map, day + 1);
+  return <Panel title="อันดับอำนาจ" sub={`ชนะเมื่อถึง ${need} คะแนน หรือนำอยู่เมื่อจบวันที่ ${B.victory.lastDay}`} onClose={close}><p className="tip">{next < need ? `ยิ่งนานยิ่งชนะง่ายขึ้น พรุ่งนี้ใช้ ${next} คะแนน` : day < B.victory.easeFrom ? `หลังวันที่ ${B.victory.easeFrom} คะแนนที่ต้องใช้จะลดลงทุกวัน` : 'คะแนนที่ต้องใช้ลดถึงขั้นต่ำแล้ว'}</p><Ranking need={need} /></Panel>;
 }
 export function Ranking({ need }: { need: number }) {
   const v = useView();

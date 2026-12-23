@@ -6,11 +6,13 @@ import { fill, th } from '../i18n/th.ts';
 import { DAY, season, toGameDay } from '../time.ts';
 import { NEUTRAL, REBELS, type Army, type KingdomId, type PlayerId, type PlayerView, type ProposalKind } from '../types/index.ts';
 import type { Command } from './commands.ts';
+import { boatsOf } from './armies.ts';
 import { alive, nameOf, provincesOf } from './core.ts';
 import { canAttackProvince, getRelation, hostileAt, sameCoalition, status, warsOf } from './diplomacy.ts';
 import { computeDailyIncome } from './economy.ts';
 import type { MapIndex } from './map.ts';
 import { armyPower, unitCount } from './power.ts';
+import { pointsToWin } from './victory.ts';
 
 /** ตัวละครสมมุติ ไม่ใช่กษัตริย์องค์ใดในประวัติศาสตร์ */
 export const PERSONA: Record<KingdomId, string> = {
@@ -75,12 +77,14 @@ export function briefing(v: PlayerView, m: MapIndex, failed: string[] = []): str
   const threat = (id: string) => mass([...foes(id), ...m.adj[id].flatMap((x) => armies.filter((a) => a.at === x.to && a.owner !== pid && a.owner !== NEUTRAL && a.owner !== REBELS && status(v, pid, a.owner) === 'war'))]);
   const held = edge.map(({ p }) => ({ p, t: threat(p.id) })).sort((a, b) => b.t - a.t || m.byId[b.p.id].points - m.byId[a.p.id].points).slice(0, 14);
   const reach = [...new Set(edge.flatMap((x) => x.near.map((q) => q.id)))].map((id) => v.provinces[id]).sort((a, b) => m.byId[b.id].points - m.byId[a.id].points || (a.id < b.id ? -1 : 1)).slice(0, 24);
+  const ships = armies.filter((a) => a.owner === pid).reduce((k, a) => k + boatsOf(a).reduce((x, g) => x + g.count, 0), 0), shutIn = own.filter((p) => p.blockade).map((p) => `${city(p.id)} โดย ${who(p.blockade!)}`);
   const letters = v.chat.filter((c) => c.at > v.time - 12 * DAY).slice(-14);
   const news = v.news.slice(-4).flatMap((x) => x.items.map((i) => `วันที่ ${x.day}: ${fill(th.news[i.kind] ?? '', i.params)}`)).filter((x) => !x.endsWith(': ')).slice(-14);
   const offers = Object.values(v.proposals), extra = (p: (typeof offers)[number]) => (p.terms.provinceId ? ` ${m.byId[p.terms.provinceId].name}` : '');
   const list = (title: string, rows: string[]) => (rows.length ? `\n${title}\n${rows.map((x) => `- ${x}`).join('\n')}\n` : '');
   return `วันที่ ${day} จาก ${B.victory.lastDay} ${th.season[season(day)]}${day < graceDay(v) ? ` (ยังประกาศสงครามกับอาณาจักรอื่นไม่ได้จนถึงวันที่ ${graceDay(v)})` : ''}
-เรา: ${who(pid)} ${own.length} เมือง ${n(me.points)} คะแนน เมืองหลวง ${city(me.capital)} กำลังทัพรวม ${mass(armies.filter((a) => a.owner === pid))}
+เรา: ${who(pid)} ${own.length} เมือง ${n(me.points)} คะแนน เมืองหลวง ${city(me.capital)} กำลังทัพรวม ${mass(armies.filter((a) => a.owner === pid))} ชนะเมื่อถึง ${pointsToWin(m, day)} คะแนน (ลดลงทุกวันหลังวันที่ ${B.victory.easeFrom})
+ทัพเรือ: เรา ${ships} ลำ${shutIn.length ? ` เมืองที่ถูกปิดปากน้ำ: ${shutIn.join(', ')}` : ''}
 คลัง: ${RESOURCE_KEYS.map((k) => `${th.resource[k]} ${n(me.stock[k])} (${inc.net[k] >= 0 ? '+' : ''}${n(inc.net[k])}/วัน)`).join(', ')}
 แผนเดิม: ${me.plan ? `${me.plan.stance} ตี ${me.plan.targets.map(city).join(' ') || '-'} เฝ้า ${me.plan.hold.map(city).join(' ') || '-'} บันทึก: ${me.plan.note || '-'}` : 'ยังไม่มี'}
 ${list('อาณาจักรอื่น', alive(v).filter((p) => p.id !== pid).map((p) => { const near = reach.some((q) => q.owner === p.id); return `${who(p.id)} ${provincesOf(v, p.id).length} เมือง ${n(p.points)} คะแนน สถานะ: ${rel(p.id)} ความไว้ใจ ${n(me.trust[p.id] ?? 60)}/100${near ? ' ชายแดนติดกัน' : ''} กำลังที่เรามองเห็น ${mass(armies.filter((a) => a.owner === p.id))}`; }))}${list('เมืองชายแดนและเมืองหลวงของเรา', held.map(({ p, t }) => `${city(p.id)} ค่า ${m.byId[p.id].points} กำแพง ${p.buildings.walls ?? 0} กำลังเฝ้า ${mass(armies.filter((a) => a.owner === pid && a.at === p.id && !a.leg))} ภัยใกล้เมือง ${t}`))}${list('ทัพหลักของเรา', armies.filter((a) => a.owner === pid && unitCount(a) > 2).sort((a, b) => armyPower(b) - armyPower(a)).slice(0, 8).map((a) => `กำลัง ${n(armyPower(a))} อยู่ ${city(a.at)}${a.leg ? ` กำลังไป ${city(a.path.at(-1) ?? a.leg.to)}` : ''}${v.battles[a.at] ? ' กำลังรบ' : ''}`))}${list('เมืองนอกเขตที่เดินทัพถึง', reach.map((q) => `${city(q.id)} ของ${q.owner ? who(q.owner) : 'เมืองอิสระ'} ค่า ${m.byId[q.id].points}${m.byId[q.id].coreOf === me.kingdom ? ' แผ่นดินเดิมของเรา' : ''} กำลังป้องกัน ${q.hidden && !foes(q.id).length ? 'ไม่ทราบ' : mass(armies.filter((a) => a.at === q.id && a.owner !== pid))}${canAttackProvince(v, pid, q) ? '' : ' (ตีไม่ได้จนกว่าจะประกาศสงคราม)'}`))}${list('ข้อเสนอที่รอเราตอบ', offers.filter((p) => p.to === pid).map((p) => `รหัส ${p.id} จาก ${who(p.from)}: ${th.proposal[p.kind]}${extra(p)}`))}${list('ข้อเสนอของเราที่รอเขาตอบ', offers.filter((p) => p.from === pid).map((p) => `ถึง ${who(p.to)}: ${th.proposal[p.kind]}`))}${list('ข่าวล่าสุด', news)}${list('สาส์นล่าสุด เก่าไปใหม่', letters.map((c) => `วันที่ ${toGameDay(c.at)} ${c.from === pid ? 'เรา' : who(c.from)} ถึง ${c.to === 'all' ? 'ทุกเมือง' : c.to === 'coalition' ? 'สหพันธ์' : c.to === pid ? 'เรา' : who(c.to)}: ${JSON.stringify(c.text)}`))}${list('คำสั่งคราวก่อนที่ทำไม่สำเร็จ', failed)}`;

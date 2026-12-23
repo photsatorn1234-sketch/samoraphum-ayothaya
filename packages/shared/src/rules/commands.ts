@@ -13,8 +13,8 @@ import { hireSpy, moveSpy, startMission } from './spies.ts';
 import { cancelOrder, placeOrder, portTrade, sendTradeVoyage } from './trade.ts';
 
 const id = z.string().min(1).max(64), n = z.number().finite();
-const unit = z.enum(['levy', 'swordsman', 'archer', 'musketeer', 'cavalry', 'warElephant', 'gunElephant', 'cannon', 'raftBoat', 'warGalley', 'junk', 'mercenary', 'general']);
-const building = z.enum(['palace', 'barracks', 'smithy', 'powderWorks', 'kraal', 'shipyard', 'dike', 'market', 'temple', 'walls', 'road', 'outpost', 'granary']);
+const unit = z.enum(['levy', 'swordsman', 'archer', 'musketeer', 'cavalry', 'warElephant', 'gunElephant', 'cannon', 'raftBoat', 'fireRaft', 'warGalley', 'gunship', 'junk', 'mercenary', 'general']);
+const building = z.enum(['palace', 'barracks', 'smithy', 'powderWorks', 'kraal', 'shipyard', 'dike', 'market', 'temple', 'walls', 'road', 'outpost', 'granary', 'sawmill', 'ironMine', 'fishery', 'customs', 'clinic', 'drillGround', 'riverFort']);
 const resource = z.enum(['rice', 'timber', 'iron', 'elephant', 'gunpowder', 'forestGoods', 'coin']);
 const research = z.enum(['treatise', 'matchlock', 'gunElephant', 'siegeCannon', 'galley', 'canals', 'newForts', 'oceanJunk', 'weirs', 'fairs', 'mining', 'royalJunk', 'departments', 'provincial', 'envoys', 'tributary']);
 const cost = z.object(Object.fromEntries(resource.options.map((k) => [k, n.min(0).optional()])) as Record<z.infer<typeof resource>, z.ZodOptional<z.ZodNumber>>).strict();
