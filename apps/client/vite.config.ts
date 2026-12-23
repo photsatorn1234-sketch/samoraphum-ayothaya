@@ -21,9 +21,12 @@ const shareImage = (): Plugin => ({
   name: 'share-image',
   transformIndexHtml: (h) => (process.env.VERCEL_PROJECT_PRODUCTION_URL ? h.replace('<meta property="og:type"', `<meta property="og:image" content="https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}/share.jpg" />\n    <meta name="twitter:card" content="summary_large_image" />\n    <meta property="og:type"`) : h),
 });
-export default defineConfig({
+/** มีฐานข้อมูลตอน build จึงเปิดระบบบัญชี ส่งไปแค่ว่ามีหรือไม่มี ไม่ส่งที่อยู่ฐานข้อมูล */
+const accounts = (dev: boolean) => JSON.stringify(dev || !!(process.env.DATABASE_URL ?? process.env.POSTGRES_URL));
+export default defineConfig(({ command }) => ({
+  define: { __ACCOUNTS__: accounts(command === 'serve') },
   plugins: [react(), offline(), shareImage()],
   server: { proxy: { '/api': 'http://127.0.0.1:3001' } },
   worker: { format: 'es' },
   build: { target: 'es2022', chunkSizeWarningLimit: 1600, rollupOptions: { output: { manualChunks: { phaser: ['phaser'], react: ['react', 'react-dom'] } } } },
-});
+}));

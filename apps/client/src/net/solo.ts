@@ -12,5 +12,5 @@ export function soloHost(start: Extract<ToWorker, { t: 'new' | 'load' }>, ev: Ho
     if (data.t === 'ack') { waiting.get(data.id)?.({ ok: data.ok, error: data.error }); waiting.delete(data.id); }
   };
   w.postMessage(start);
-  return { kind: 'solo', send: (cmd) => ask((id) => ({ t: 'cmd', id, cmd })), setRate: (rate) => w.postMessage({ t: 'rate', rate }), setBrain: (cfg) => w.postMessage({ t: 'brain', cfg }), save: () => ask((id) => ({ t: 'save', id })), close: () => { void ask((id) => ({ t: 'save', id })).then(() => w.terminate()); } };
+  return { kind: 'solo', send: (cmd) => ask((id) => ({ t: 'cmd', id, cmd })), setRate: (rate) => w.postMessage({ t: 'rate', rate }), setBrain: (cfg) => w.postMessage({ t: 'brain', cfg }), save: () => ask((id) => ({ t: 'save', id })), close: () => ask((id) => ({ t: 'save', id })).then(() => w.terminate()) };
 }

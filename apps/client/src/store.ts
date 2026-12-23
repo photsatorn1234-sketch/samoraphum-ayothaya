@@ -6,6 +6,7 @@ import { SPEEDS } from './net/connection.ts';
 import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
+import { sync, syncMedals } from './net/account.ts';
 import { keepMedals, readMedals, type Medals } from './medals.ts';
 import { armsAt, corpsOf } from './forces.ts';
 import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
@@ -39,7 +40,7 @@ type S = {
   /** เหตุการณ์ที่ย่อไว้ก่อน */ later?: string; /** เวลาจริงที่เริ่มหรือกลับมาเล่นรอบนี้ */ began: number; rankTab: 'rank' | 'feats'; medals: Medals; award: (ids: string[]) => void;
   provinceTab: ProvinceTab; guide: GuideMemo; setGuide: (g: Partial<GuideMemo>) => void; /** คำแนะนำที่พักไว้จนถึงเวลาในเกม */ snooze: Record<string, number>; /** เมืองที่บทสอนกำลังชี้บนแผนที่ */ mark?: string; topic?: string;
   focus?: { id: string; n: number }; /** ขอบจอวาบตอนเกิดเรื่องใหญ่ */ edge?: { n: number; tone: 'bad' | 'good' }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
-  solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
+  solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void; /** รอเซฟสุดท้ายของรอบที่เพิ่งออก */ closing?: Promise<void>;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string, tab?: ProvinceTab) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
   look: (id: string) => void; toast: (t: Omit<Toast, 'id'>) => void; drop: (id: string) => void; set: (p: Partial<S>) => void;
@@ -97,7 +98,7 @@ export const useGame = create<S>((set, get) => {
       const v = get().view!, fresh = ids.filter((id) => !get().medals[id]);
       if (!fresh.length) return;
       const medals = { ...get().medals, ...Object.fromEntries(fresh.map((id) => [id, { kingdom: v.players[v.me].kingdom, day: toGameDay(v.time), at: Date.now() }])) };
-      keepMedals(medals); set({ medals });
+      keepMedals(medals); set({ medals }); void syncMedals();
       for (const id of fresh.slice(0, 3)) get().toast({ text: `ได้เหรียญ ${th.feat[id][0]}: ${th.feat[id][1]}`, tone: 'normal', medal: true });
       play('learned');
     },
@@ -112,7 +113,7 @@ export const useGame = create<S>((set, get) => {
     foldAll: (on) => set({ folded: keepFolded({ top: on, nav: on, advisor: on, speed: on, panel: on }) }),
     solo: (o) => begin(soloHost(o === 'load' ? { t: 'load' } : { t: 'new', ...o, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events)),
     online: (id) => begin(onlineHost(id, events)),
-    leave: () => { setScene({ play: false, battle: false }); get().host?.close(); set({ host: undefined, view: undefined, status: undefined }); },
+    leave: () => { setScene({ play: false, battle: false }); const closing = Promise.resolve(get().host?.close()); set({ closing, host: undefined, view: undefined, status: undefined }); void closing.then(sync); },
     send: async (c) => {
       const h = get().host;
       if (!h) return false;

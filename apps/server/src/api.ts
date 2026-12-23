@@ -7,6 +7,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { B, advance, applyCommand, loadMap, newGame, toGameDay, touch, viewFor, type GameState, type KingdomId } from 'shared';
 import mapJson from 'shared/maps/ayothaya-full.json' with { type: 'json' };
 import { z } from 'zod';
+import { ACCOUNT_SCHEMA, createAccounts } from './accounts.ts';
 
 export type Sql = (text: string, params?: unknown[]) => Promise<Record<string, unknown>[]>;
 export type Req = { method: string; path: string; token?: string; ip: string; body?: unknown };
@@ -14,23 +15,25 @@ type User = { id: string; name: string };
 type Ack = { ok: boolean; error?: string };
 type Meta = { name: string; speed: number; maxPlayers: number; host: string; players: (User & { kingdom: KingdomId })[]; seed: number; startedAt?: number };
 type Room = { id: string; version: number; status: 'lobby' | 'running' | 'ended'; meta: Meta; recent: string[]; savedAt: number; state?: GameState };
-class Http extends Error { constructor(readonly status: number, message: string) { super(message); } }
+export class Http extends Error { constructor(readonly status: number, message: string) { super(message); } }
 
 const map = loadMap(mapJson as Parameters<typeof loadMap>[0]);
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const pack = (s: GameState) => gzipSync(JSON.stringify(s)).toString('base64');
 const unpack = (t: string) => JSON.parse(gunzipSync(Buffer.from(t, 'base64')).toString()) as GameState;
 const kingdom = z.string().refine((k): k is KingdomId => map.def.kingdoms.includes(k as KingdomId));
-const SCHEMA = [
+const SCHEMA = () => [
+  ...ACCOUNT_SCHEMA,
   'create table if not exists users (hash text primary key, id text not null, name text not null, created_at timestamptz not null default now())',
   'create table if not exists rooms (id text primary key, version int not null, status text not null, meta jsonb not null, recent jsonb not null, state text, updated_at timestamptz not null default now())',
 ];
 /** เขียน state กลับเมื่อเดินไปไกลเกินนี้ (นาทีเกม) เพื่อไม่ให้คนถัดไปต้องคำนวณย้อนยาว */
 const SAVE_EVERY = 360, TOUCH_EVERY = 120;
 
-export function createApi(sql: Sql, now: () => number = Date.now) {
+export function createApi(sql: Sql, now: () => number = Date.now, { multi = true }: { multi?: boolean } = {}) {
+  const accounts = createAccounts(sql, now);
   let ready: Promise<unknown> | undefined;
-  const init = () => (ready ??= (async () => { for (const q of SCHEMA) await sql(q).catch(() => sql(q)); })().catch((e) => { ready = undefined; throw e; }));
+  const init = () => (ready ??= (async () => { for (const q of SCHEMA()) await sql(q).catch(() => sql(q)); })().catch((e) => { ready = undefined; throw e; }));
   /** state ที่เดินแล้วของห้องที่เพิ่งใช้ ลดการอ่านฐานข้อมูล ใช้ได้เฉพาะเมื่อ version ยังตรง */
   const cache = new Map<string, Room>();
   const hits = new Map<string, { n: number; at: number }>();
@@ -86,6 +89,8 @@ export function createApi(sql: Sql, now: () => number = Date.now) {
     const [, a, b, c] = q.path.split('/'), at = `${q.method} ${a}${b ? '/:id' : ''}${c ? `/${c}` : ''}`;
     await init();
     if (at === 'GET health') { await sql('select 1'); return { ok: true }; }
+    if (a === 'account') return accounts(q);
+    if (!multi) throw new Http(404, 'โหมดเล่นกับเพื่อนยังไม่เปิด');
     if (q.method === 'POST' && q.path === '/auth/guest') {
       limit(`guest:${q.ip}`, 10, 600000);
       const { name } = z.object({ name: z.string().trim().min(2).max(24) }).parse(q.body), token = randomBytes(32).toString('base64url');

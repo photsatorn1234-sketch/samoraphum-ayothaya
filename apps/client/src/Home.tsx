@@ -4,6 +4,8 @@ import { Kanok } from './icons.tsx';
 import { readSave, type Save } from './net/save.ts';
 import { createRoom, getToken, guest, joinRoom, listRooms, startRoom, type RoomInfo } from './net/online.ts';
 import { FeatDialog, Medal } from './Story.tsx';
+import { AccountBar } from './Account.tsx';
+import { useAccount, takeCloud, keepLocal } from './net/account.ts';
 import { map, useGame } from './store.ts';
 
 const CAP = Object.fromEntries(map.def.provinces.filter((p) => p.isCapitalOf).map((p) => [p.isCapitalOf, p])) as Record<KingdomId, (typeof map.def.provinces)[number]>;
@@ -48,15 +50,18 @@ function Install() {
 const INVITE = new URLSearchParams(location.search).get('room');
 export function Home() {
   const { solo } = useGame.getState(), medals = useGame((s) => Object.keys(s.medals).length), [book, setBook] = useState(false), [k, setK] = useState<KingdomId>('ayu'), [diff, setDiff] = useState<Difficulty>('easy'), [save, setSave] = useState<Save>(), [mode, setMode] = useState<'solo' | 'online'>(INVITE && MULTIPLAYER ? 'online' : 'solo'), [closed, setClosed] = useState(!!INVITE && !MULTIPLAYER);
-  useEffect(() => { void readSave().then(setSave); }, []);
+  const other = useAccount((s) => s.other), again = () => void Promise.resolve(useGame.getState().closing).then(readSave).then(setSave);
+  useEffect(again, []);
   return <main className="home"><div className="art"><MiniMap pick={k} onPick={setK} /></div><div className="menu">
     <Kanok /><h1>{th.title}</h1><p className="lead">ปกครองหนึ่งในแปดอาณาจักรแห่งลุ่มเจ้าพระยา อิรวดี และโขง เลี้ยงทัพด้วยข้าว รักษาขวัญราษฎร และยกทัพให้ทันก่อนน้ำหลาก</p>
     <div className="seg"><button aria-pressed={mode === 'solo'} onClick={() => setMode('solo')}>เล่นคนเดียว</button><button aria-pressed={mode === 'online'} aria-haspopup={MULTIPLAYER ? undefined : 'dialog'} onClick={() => (MULTIPLAYER ? setMode('online') : setClosed(true))}>เล่นกับเพื่อน</button></div>
     {mode === 'solo' ? <>
-      {save && <button className="resume" onClick={() => solo('load')}><b>เล่นต่อ</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}</span></button>}
+      <AccountBar onChange={again} />
+      {other && <><p className="tip">เครื่องนี้กับบัญชีมีเกมคนละเกม เลือกเกมที่จะเก็บ อีกเกมจะถูกแทนที่</p>{other.info ? <button className="resume" onClick={() => void takeCloud().then((ok) => ok && solo('load'))}><b>เล่นเกมในบัญชี</b><span>{th.kingdom[other.info.kingdom]} วันที่ {other.info.day}</span></button> : <button className="resume" onClick={() => void takeCloud().then(again)}><b>ลบเกมในเครื่องนี้</b><span>รอบนี้จบไปแล้วบนเครื่องอื่น</span></button>}</>}
+      {save && <button className="resume" onClick={() => { keepLocal(); solo('load'); }}><b>{other ? 'เล่นเกมในเครื่องนี้' : 'เล่นต่อ'}</b><span>{th.kingdom[save.kingdom]} วันที่ {toGameDay(save.state.time)}</span></button>}
       <h2>เลือกอาณาจักร</h2><Picker pick={k} onPick={setK} />
       <h2>ความเก่งของอีก 7 อาณาจักร</h2><div className="seg">{([['easy', 'ง่าย'], ['normal', 'ปานกลาง'], ['hard', 'ยาก']] as const).map(([d, l]) => <button key={d} aria-pressed={d === diff} onClick={() => setDiff(d)}>{l}</button>)}</div>
-      <button className="main big" onClick={() => solo({ kingdom: k, difficulty: diff })}>{save ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button><div className="extras"><button onClick={() => setBook(true)}><Medal tier={3} size={22} /> ภารกิจและเหรียญ {medals}/{FEATS.length}</button><Install /></div></> : <Lobby k={k} setK={setK} />}
+      <button className="main big" onClick={() => { keepLocal(); solo({ kingdom: k, difficulty: diff }); }}>{save || other ? 'เริ่มรอบใหม่ แทนที่เกมเดิม' : 'เริ่มเล่น'}</button><div className="extras"><button onClick={() => setBook(true)}><Medal tier={3} size={22} /> ภารกิจและเหรียญ {medals}/{FEATS.length}</button><Install /></div></> : <Lobby k={k} setK={setK} />}
     <p className="fine">{th.disclaimer}</p></div><FeatDialog open={book} kingdom={k} onClose={() => setBook(false)} /><ClosedDialog open={closed} onClose={() => setClosed(false)} /></main>;
 }
 function Lobby({ k, setK }: { k: KingdomId; setK: (k: KingdomId) => void }) {

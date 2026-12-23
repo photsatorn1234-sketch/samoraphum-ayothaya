@@ -8,7 +8,8 @@ export type Host = {
   send: (c: Command) => Promise<Ack>;
   setRate?: (rate: number) => void;
   setBrain?: (c?: BrainConfig) => void;
-  close: () => void;
+  /** เสร็จเมื่อเซฟครั้งสุดท้ายลงเครื่องแล้ว */
+  close: () => void | Promise<void>;
 };
 export type HostEvents = { onView: (v: PlayerView, c: Clock) => void; onClock: (c: Clock) => void; onStatus: (s: string | undefined) => void; onBrain?: (s: BrainStatus) => void };
 /** ความเร็วโหมดเล่นคนเดียว: เวลาจริงต่อหนึ่งวันในเกม */
