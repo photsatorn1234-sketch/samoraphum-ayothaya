@@ -1,0 +1,35 @@
+{
+  "name": "samoraphum-ayothaya",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "dev": "pnpm --parallel --filter client --filter server dev",
+    "dev:client": "pnpm --filter client dev",
+    "build": "pnpm --filter client build",
+    "start:server": "pnpm --filter server start",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "eslint . && pnpm typecheck",
+    "format": "prettier --write .",
+    "test": "pnpm -r test",
+    "test:e2e": "pnpm --filter client e2e",
+    "build:map": "tsx scripts/build-map.ts",
+    "sim:battle": "tsx scripts/sim-battle.ts",
+    "sim:round": "tsx scripts/sim-round.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "@typescript-eslint/parser": "^8.18.0",
+    "d3-delaunay": "^6.0.4",
+    "@types/d3-delaunay": "^6.0.4",
+    "eslint": "^9.17.0",
+    "polygon-clipping": "^0.15.7",
+    "prettier": "^3.4.2",
+    "tsx": "^4.19.2",
+    "typescript": "~5.7.2",
+    "typescript-eslint": "^8.18.0",
+    "vitest": "^3.0.0",
+    "shared": "workspace:*"
+  }
+}

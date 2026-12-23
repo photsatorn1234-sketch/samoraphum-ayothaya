@@ -1,0 +1,21 @@
+import { readFileSync } from 'node:fs';
+import { expect, it } from 'vitest';
+import * as g from '../src/index.ts';
+const map = g.loadMap(JSON.parse(readFileSync(new URL('../src/maps/ayothaya-full.json', import.meta.url), 'utf8')));
+it('แผนที่เต็ม: 8 อาณาจักร อาณาจักรละ 10 เมือง ทุกฝ่ายมีข้าว ไม้ เหล็ก', () => {
+  for (const k of map.def.kingdoms) { const p = map.def.provinces.filter((x) => x.coreOf === k); expect(p).toHaveLength(10); for (const r of ['rice', 'timber', 'iron']) expect(p.some((x) => x.resources.includes(r as g.ResourceKey)), `${k} ${r}`).toBe(true); }
+});
+it('AI 8 ตัว 30 วัน ไม่มี error คลังไม่ติดลบเกิน 2 วัน และ state สมบูรณ์', () => {
+  let worst = 0;
+  const s = g.advance(g.newGame(map, 5, []), map, 30 * g.DAY, (e, x) => { if (e.type === 'hour') for (const p of Object.values(x.players)) worst = Math.max(worst, p.deficitHours.rice ?? 0, p.deficitHours.coin ?? 0); });
+  expect(worst).toBeLessThanOrEqual(48);
+  expect(JSON.parse(JSON.stringify(s))).toEqual(s);
+  for (const p of Object.values(s.players)) for (const v of Object.values(p.stock)) expect(v).toBeGreaterThanOrEqual(-1e-6);
+  for (const a of Object.values(s.armies)) for (const u of a.groups) { expect(u.count).toBeGreaterThan(0); expect(Number.isFinite(u.hpPool)).toBe(true); }
+  expect(s.news.some((n) => n.items.some((i) => i.kind === 'captured'))).toBe(true);
+}, 60000);
+it('AI ตัดสินใจจาก view เท่านั้น: ข้อมูลที่ซ่อนอยู่เปลี่ยน คำสั่งไม่เปลี่ยน', () => {
+  const s = g.advance(g.newGame(map, 5, []), map, 2 * g.DAY), t = structuredClone(s), v = g.viewFor(s, map, 'ai-ayu'), seen = new Set(v.visible);
+  t.players['ai-pat'].stock.coin = 99999; for (const a of Object.values(t.armies)) if (a.owner === 'ai-pat' && !seen.has(a.at)) a.groups = g.mkGroups({ warElephant: 50 });
+  expect(g.think(g.viewFor(t, map, 'ai-ayu'), map, g.createRng(1))).toEqual(g.think(v, map, g.createRng(1)));
+});

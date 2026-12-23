@@ -1,0 +1,23 @@
+/** รัน AI 8 ตัวเต็มรอบ: pnpm sim:round [จำนวนรอบ] [seed เริ่ม] */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { DAY, advance, loadMap, newGame, th, toGameDay, type UnitKey } from 'shared';
+const map = loadMap(JSON.parse(readFileSync(new URL('../packages/shared/src/maps/ayothaya-full.json', import.meta.url), 'utf8')));
+const rounds = Number(process.argv[2] ?? 20), seed0 = Number(process.argv[3] ?? 1);
+const wins: Record<string, number> = {}, days: number[] = [], units: Partial<Record<UnitKey, number>> = {}, rows: string[] = ['seed,winner,reason,day,top,captures,longestDeficitHours'];
+for (let i = 0; i < rounds; i++) {
+  let s = newGame(map, seed0 + i, []), captures = 0, worst = 0;
+  const t0 = performance.now(), seen = new Set<string>();
+  while (!s.result && toGameDay(s.time) <= 62) {
+    s = advance(s, map, s.time + DAY, (e, x) => { if (e.type === 'recruitDone') { /* นับจากคิว */ } if (e.type === 'hour') for (const p of Object.values(x.players)) worst = Math.max(worst, ...Object.values(p.deficitHours).map(Number), 0); });
+    for (const p of Object.values(s.provinces)) for (const r of p.recruits) if (!seen.has(r.id)) { seen.add(r.id); units[r.key] = (units[r.key] ?? 0) + r.count; }
+    captures += s.news.at(-1)?.items.filter((n) => n.kind === 'captured').length ?? 0;
+  }
+  const r = s.result!, w = th.kingdom[s.players[r.winners[0]].kingdom];
+  wins[w] = (wins[w] ?? 0) + 1; days.push(r.day);
+  rows.push([seed0 + i, w, r.reason, r.day, r.ranking[0].points, captures, worst].join());
+  console.log(`รอบ ${i + 1}: ${w} (${r.reason}) วันที่ ${r.day} | ${r.ranking.map((x) => `${s.players[x.player].kingdom}:${x.points}`).join(' ')} | ยึด ${captures} เมือง | คลังติดลบนานสุด ${worst} ชม. | ${((performance.now() - t0) / 1000).toFixed(1)}s`);
+}
+console.log('\nอัตราชนะ'); console.table(Object.fromEntries(Object.entries(wins).map(([k, v]) => [k, `${Math.round((v / rounds) * 100)}%`])));
+console.log('วันที่จบเฉลี่ย', (days.reduce((a, b) => a + b, 0) / days.length).toFixed(1));
+console.table(Object.fromEntries(Object.entries(units).sort((a, b) => b[1] - a[1]).map(([k, v]) => [th.unit[k as UnitKey], v])));
+writeFileSync('sim-round.csv', rows.join('\n'));
