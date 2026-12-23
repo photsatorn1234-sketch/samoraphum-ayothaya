@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { DAY, HOUR, th, type Cost, type ResourceKey } from 'shared';
 import { Kanok, Nav, Res } from './icons.tsx';
-import { gameNow, useGame } from './store.ts';
+import { gameNow, useGame, type Part } from './store.ts';
 
 export const num = (n: number) => Math.floor(n + 1e-6).toLocaleString('th-TH');
 export const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(Math.round(n)).toLocaleString('th-TH')}`;
@@ -16,11 +16,17 @@ export const useView = () => useGame((s) => s.view!);
 export const Price = ({ cost, have, times = 1 }: { cost: Cost; have?: Record<ResourceKey, number>; times?: number }) => (
   <span className="price">{(Object.keys(cost) as ResourceKey[]).filter((k) => cost[k]).map((k) => <span key={k} className={have && have[k] < cost[k]! * times ? 'short' : ''} title={th.resource[k]}><Res k={k} size={15} /><span className="sr">{th.resource[k]}</span>{num(cost[k]! * times)}</span>)}</span>
 );
+/** ปุ่มย่อหรือขยายส่วนหนึ่งของหน้าจอ up คือส่วนที่เกาะขอบบน */
+export function Fold({ k, name, up }: { k: Part; name: string; up?: boolean }) {
+  const folded = !!useGame((s) => s.folded[k]);
+  return <button className="icon fold" aria-expanded={!folded} aria-label={`${folded ? 'ขยาย' : 'ย่อ'}${name}`} title={folded ? 'ขยาย' : 'ย่อ'} onClick={() => useGame.getState().fold(k)}><Nav k={folded === !!up ? 'unfold' : 'fold'} /></button>;
+}
 export function Panel({ title, sub, onClose, children, wide }: { title: ReactNode; sub?: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  const folded = useGame((s) => s.folded.panel);
   return (
-    <section className={`panel ${wide ? 'wide' : ''}`} aria-label={typeof title === 'string' ? title : undefined}>
-      <header><Kanok /><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><button className="icon" onClick={onClose} aria-label="ปิด"><Nav k="close" /></button></header>
-      <div className="body">{children}</div>
+    <section className={`panel ${wide ? 'wide' : ''} ${folded ? 'folded' : ''}`} aria-label={typeof title === 'string' ? title : undefined}>
+      <header><Kanok /><div><h2>{title}</h2>{sub && <p>{sub}</p>}</div><Fold k="panel" name="แผง" up /><button className="icon" onClick={onClose} aria-label="ปิด"><Nav k="close" /></button></header>
+      <div className="body" hidden={folded}>{children}</div>
     </section>
   );
 }

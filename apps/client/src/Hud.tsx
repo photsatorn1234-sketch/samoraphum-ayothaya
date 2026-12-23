@@ -5,27 +5,30 @@ import { SPEEDS } from './net/connection.ts';
 import { ArmyPanel, MoveBar } from './panels/Army.tsx';
 import { ProvincePanel } from './panels/Province.tsx';
 import { DiplomacyPanel, NewsPanel, RankPanel, Ranking, ResearchPanel, SettingsPanel, SpiesPanel, TradePanel } from './panels/Realm.tsx';
-import { map, useGame, type Panel } from './store.ts';
-import { num, signed, useNow, useView } from './ui.tsx';
+import { map, useGame, type Panel, type Part } from './store.ts';
+import { Fold, num, signed, useNow, useView } from './ui.tsx';
 
 function TopBar() {
   const v = useView(), now = useNow(), me = v.players[v.me], day = toGameDay(now), inc = useMemo(() => computeDailyIncome(v, map, v.me), [v]), cap = useMemo(() => stockCap(v, v.me), [v]);
+  const folded = useGame((s) => s.folded), all = ['top', 'nav', 'advisor', 'speed'].every((k) => folded[k as Part]);
   return <header className="top">
     <div className="when"><b>วันที่ {day}</b><span>{th.months[lunarMonth(day) - 1]} {String(toGameHour(now)).padStart(2, '0')}:00</span><span className={`season ${season(day)}`}>{th.season[season(day)]}</span></div>
-    <ul className="res">{RESOURCE_KEYS.map((k) => <li key={k} title={`${th.resource[k]} ความจุ ${num(cap[k])}`} className={inc.net[k] < -0.5 ? 'down' : ''}><Res k={k} /><span className="sr">{th.resource[k]}</span><b>{num(me.stock[k])}</b><small>{k === 'elephant' ? `+${inc.net[k].toFixed(1)}` : signed(inc.net[k])}</small></li>)}
+    <ul className="res" hidden={folded.top}>{RESOURCE_KEYS.map((k) => <li key={k} title={`${th.resource[k]} ความจุ ${num(cap[k])}`} className={inc.net[k] < -0.5 ? 'down' : ''}><Res k={k} /><span className="sr">{th.resource[k]}</span><b>{num(me.stock[k])}</b><small>{k === 'elephant' ? `+${inc.net[k].toFixed(1)}` : signed(inc.net[k])}</small></li>)}
       <li title="ไพร่พลที่เกณฑ์ได้"><Res k="manpower" /><span className="sr">ไพร่พล</span><b>{num(me.manpower)}</b><small>{signed(inc.manpower)}</small></li>
       <li title="คะแนนอำนาจ"><Res k="points" /><span className="sr">คะแนนอำนาจ</span><b>{me.points}</b><small>/ {Math.ceil(mapPoints(map) * B.victory.solo)}</small></li></ul>
+    <div className="tools"><button className="icon" aria-pressed={all} aria-label={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด'} title={all ? 'แสดงทุกแถบ' : 'ย่อทั้งหมด ดูแผนที่เต็มจอ'} onClick={() => useGame.getState().foldAll(!all)}><Nav k={all ? 'restore' : 'clear'} /></button><Fold k="top" name="แถบทรัพยากร" up /></div>
   </header>;
 }
 function Speed() {
-  const speed = useGame((s) => s.speed), host = useGame((s) => s.host), set = useGame.getState().setSpeed;
+  const speed = useGame((s) => s.speed), host = useGame((s) => s.host), folded = useGame((s) => s.folded.speed), set = useGame.getState().setSpeed;
   if (host?.kind !== 'solo') return null;
-  return <div className="speed" role="group" aria-label="ความเร็วเวลา">{SPEEDS.map((s, i) => <button key={s.label} aria-pressed={i === speed} title={s.hint} onClick={() => set(i)}>{s.label}</button>)}</div>;
+  return <div className="speed" role="group" aria-label="ความเร็วเวลา">{SPEEDS.map((s, i) => (!folded || i === speed) && <button key={s.label} aria-pressed={i === speed} title={s.hint} onClick={() => (folded ? useGame.getState().fold('speed') : set(i))}>{s.label}</button>)}<Fold k="speed" name="ปุ่มเวลา" /></div>;
 }
 const NAV: [Panel, string][] = [['research', 'ตำรา'], ['diplomacy', 'การทูต'], ['trade', 'การค้า'], ['spies', 'จารชน'], ['news', 'ข่าว'], ['rank', 'อันดับ'], ['settings', 'ตั้งค่า']];
 function NavBar() {
-  const panel = useGame((s) => s.panel), open = useGame.getState().open, v = useView(), offers = Object.values(v.proposals).filter((p) => p.to === v.me).length;
-  return <nav className="nav">{NAV.map(([k, l]) => <button key={k} aria-pressed={panel === k} onClick={() => open(k)}><Nav k={k} /><span>{l}</span>{k === 'diplomacy' && offers > 0 && <i className="badge">{offers}</i>}{k === 'research' && !v.players[v.me].researching && <i className="badge dotonly" />}</button>)}</nav>;
+  const panel = useGame((s) => s.panel), open = useGame.getState().open, v = useView(), offers = Object.values(v.proposals).filter((p) => p.to === v.me).length, folded = useGame((s) => s.folded.nav), idle = !v.players[v.me].researching;
+  if (folded) return <nav className="nav"><button aria-expanded={false} aria-label="ขยายเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="menu" /><span>เมนู</span>{offers > 0 ? <i className="badge">{offers}</i> : idle && <i className="badge dotonly" />}</button></nav>;
+  return <nav className="nav">{NAV.map(([k, l]) => <button key={k} aria-pressed={panel === k} onClick={() => open(k)}><Nav k={k} /><span>{l}</span>{k === 'diplomacy' && offers > 0 && <i className="badge">{offers}</i>}{k === 'research' && idle && <i className="badge dotonly" />}</button>)}<button className="foldnav" aria-expanded aria-label="ย่อเมนู" onClick={() => useGame.getState().fold('nav')}><Nav k="unfold" /><span>ย่อ</span></button></nav>;
 }
 function Toasts() {
   const toasts = useGame((s) => s.toasts), { look, drop } = useGame.getState();
@@ -33,7 +36,7 @@ function Toasts() {
 }
 /** ที่ปรึกษา: ก้าวแรกของผู้เล่นใหม่ หายไปเมื่อทำครบ */
 function Advisor() {
-  const v = useView(), speed = useGame((s) => s.speed), host = useGame((s) => s.host), { pickProvince, pickArmies, look, open } = useGame.getState(), me = v.players[v.me], own = Object.values(v.provinces).filter((p) => p.owner === v.me), armies = armiesOf(v, v.me);
+  const v = useView(), speed = useGame((s) => s.speed), folded = useGame((s) => s.folded.advisor), host = useGame((s) => s.host), { pickProvince, pickArmies, look, open } = useGame.getState(), me = v.players[v.me], own = Object.values(v.provinces).filter((p) => p.owner === v.me), armies = armiesOf(v, v.me);
   if (v.time > 6 * 1440) return null;
   const main = [...armies].sort((a, b) => unitCount(b) - unitCount(a))[0];
   const steps: [boolean, string, () => void][] = [
@@ -43,7 +46,7 @@ function Advisor() {
     [host?.kind !== 'solo' || speed > 0 || v.time > 60, 'กดเดินเวลา มุมล่างขวา', () => useGame.getState().setSpeed(1)],
   ];
   const next = steps.findIndex((s) => !s[0]);
-  return next < 0 ? null : <aside className="advisor"><b>ที่ปรึกษา</b><ol>{steps.map((s, i) => <li key={s[1]} className={s[0] ? 'done' : i === next ? 'now' : ''}><button onClick={s[2]} disabled={s[0]}>{s[1]}</button></li>)}</ol></aside>;
+  return next < 0 ? null : <aside className={`advisor ${folded ? 'folded' : ''}`}><header><b>ที่ปรึกษา</b>{folded && <small>ทำแล้ว {steps.filter((s) => s[0]).length}/{steps.length}</small>}<Fold k="advisor" name="ที่ปรึกษา" /></header><ol hidden={folded}>{steps.map((s, i) => <li key={s[1]} className={s[0] ? 'done' : i === next ? 'now' : ''}><button onClick={s[2]} disabled={s[0]}>{s[1]}</button></li>)}</ol></aside>;
 }
 function End() {
   const v = useView(), seen = useGame((s) => s.endSeen), { set, leave } = useGame.getState(), r = v.result, out = v.players[v.me].eliminatedAt !== undefined;
@@ -53,8 +56,8 @@ function End() {
 }
 const PANELS: Record<Panel, () => ReactNode> = { research: ResearchPanel, diplomacy: DiplomacyPanel, trade: TradePanel, spies: SpiesPanel, news: NewsPanel, rank: RankPanel, settings: SettingsPanel };
 export function Hud() {
-  const { province, armies, panel, status, pending } = useGame(), v = useView(), P = panel && PANELS[panel];
-  return <div className={`hud ${province || armies.length || panel ? 'busy' : ''}`}>
+  const { province, armies, panel, status, pending, folded } = useGame(), v = useView(), P = panel && PANELS[panel];
+  return <div className={`hud ${province || armies.length || panel ? (folded.panel ? 'tucked' : 'busy') : ''} ${folded.top ? 'topfold' : ''} ${folded.nav ? 'navfold' : ''}`}>
     <TopBar /><Toasts /><Advisor />
     {P && <P />}{province && <ProvincePanel key={province} id={province} />}{armies.length > 0 && <ArmyPanel key={armies.join()} ids={armies} />}
     <MoveBar /><Speed /><NavBar />

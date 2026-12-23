@@ -21,6 +21,8 @@ const nav = {
   news: <path d="M5 3h12v15c0 2 1 3 2 3H7c-1.500 0-2-1-2-2.500zM8.500 7h5M8.500 11h5M8.500 15h3M17 8h3v11c0 1-.5 2-1.500 2" />,
   rank: <path d="M4 21v-8h5v8M9.500 21V5h5v16M15 21v-11h5v11M3 21h18" />,
   settings: <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1M15 5v4M9 10v4M17 15v4" />,
+  fold: <path d="M5 15l7-7 7 7" />, unfold: <path d="M5 9l7 7 7-7" />, menu: <path d="M4 7h16M4 12h16M4 17h16" />,
+  clear: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />, restore: <path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />,
   close: <path d="M6 6l12 12M18 6L6 18" />, bell: <path d="M12 3c-3.500 0-5 3-5 6.500 0 4-1 5.500-2.500 7h15C18 15 17 13.500 17 9.500 17 6 15.500 3 12 3zM10 20c.5 1 3.500 1 4 0" />,
 };
 export const Nav = ({ k, size }: { k: keyof typeof nav; size?: number }) => <I size={size}>{nav[k]}</I>;

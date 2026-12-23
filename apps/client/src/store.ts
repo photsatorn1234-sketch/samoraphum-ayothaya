@@ -9,10 +9,17 @@ import { chime } from './sound.ts';
 
 export const map = loadMap(mapJson);
 export type Panel = 'research' | 'diplomacy' | 'trade' | 'spies' | 'news' | 'rank' | 'settings';
+/** ส่วนของหน้าจอที่ย่อได้ จำไว้ในเครื่อง ยกเว้นแผงข้อมูลซึ่งเริ่มแบบเต็มเสมอ */
+export type Part = 'top' | 'nav' | 'advisor' | 'speed' | 'panel';
+export type Folded = Partial<Record<Part, boolean>>;
+const FOLD_KEY = 'samo-folded';
+const readFolded = (): Folded => { try { return JSON.parse(localStorage.getItem(FOLD_KEY) ?? '{}') as Folded; } catch { return {}; } };
+const keepFolded = (f: Folded) => { try { localStorage.setItem(FOLD_KEY, JSON.stringify({ ...f, panel: false })); } catch { /* เบราว์เซอร์ไม่ให้เก็บ ก็แค่ไม่จำ */ } return f; };
 export type Toast = { id: string; text: string; tone: 'urgent' | 'normal' | 'error'; provinceId?: string };
 type S = {
   host?: Host; view?: PlayerView; clock?: Clock; status?: string; speed: number; pending: number;
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
+  folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
   focus?: { id: string; n: number }; sound: boolean; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
@@ -39,7 +46,9 @@ export const useGame = create<S>((set, get) => {
   };
   const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false }); };
   return {
-    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false,
+    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(),
+    fold: (k) => set((s) => ({ folded: keepFolded({ ...s.folded, [k]: !s.folded[k] }) })),
+    foldAll: (on) => set({ folded: keepFolded({ top: on, nav: on, advisor: on, speed: on, panel: on }) }),
     solo: (o) => begin(soloHost(o === 'load' ? { t: 'load' } : { t: 'new', ...o, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events)),
     online: (id) => begin(onlineHost(id, events)),
     leave: () => { get().host?.close(); set({ host: undefined, view: undefined, status: undefined }); },
@@ -56,7 +65,8 @@ export const useGame = create<S>((set, get) => {
     pickProvince: (id) => set({ province: id, armies: [], target: undefined, panel: undefined }),
     pickArmies: (ids, add) => set((s) => ({ armies: add ? [...new Set([...s.armies, ...ids])] : ids, province: undefined, target: undefined, panel: undefined })),
     setTarget: (target) => set({ target }),
-    open: (panel) => set((s) => ({ panel: s.panel === panel ? undefined : panel, province: undefined, armies: [], target: undefined })),
+    // กดเมนูคือขอดูแผง จึงขยายให้เสมอ กดซ้ำตอนแผงเต็มอยู่คือปิด
+    open: (panel) => set((s) => ({ panel: s.panel === panel && !s.folded.panel ? undefined : panel, folded: { ...s.folded, panel: false }, province: undefined, armies: [], target: undefined })),
     look: (id) => set((s) => ({ focus: { id, n: (s.focus?.n ?? 0) + 1 } })),
     toast: (t) => { const id = `t${++tid}`; set((s) => ({ toasts: [...s.toasts.filter((x) => x.text !== t.text), { ...t, id }].slice(-4) })); setTimeout(() => get().drop(id), t.tone === 'urgent' ? 9000 : 5000); },
     drop: (id) => set((s) => ({ toasts: s.toasts.filter((t) => t.id !== id) })),

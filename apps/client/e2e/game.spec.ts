@@ -47,6 +47,25 @@ test('ทุกแผงเปิดได้ ไม่ล้นจอ และ
   await expect.poll(() => st(p, '!!g.province || g.armies.length > 0')).toBe(true);
   expect(errs).toEqual([]);
 });
+test('ย่อทุกส่วนได้ แผงที่ย่อจำแท็บไว้ และจำค่าหลังเปิดใหม่', async ({ page: p }) => {
+  const errs = watch(p); await begin(p);
+  const canSee = (x: number, y: number) => p.evaluate(([a, b]) => document.elementFromPoint(a, b)?.tagName, [x, y] as const);
+  await p.evaluate(() => { const g = (window as unknown as W).game.getState(); g.pickProvince(g.view.players.me.capital); });
+  await p.getByRole('tab', { name: /เกณฑ์ทัพ/ }).click();
+  await p.getByRole('button', { name: 'ย่อแผง' }).click();
+  await expect(p.locator('.panel .body')).toBeHidden(); await expect(p.locator('.panel h2')).toBeVisible();
+  await p.getByRole('button', { name: 'ขยายแผง' }).click();
+  await expect(p.getByRole('tab', { name: /เกณฑ์ทัพ/ })).toHaveAttribute('aria-selected', 'true');
+  await p.getByRole('button', { name: 'ย่อทั้งหมด' }).click();
+  await expect(p.locator('.res')).toBeHidden(); await expect(p.locator('.advisor ol')).toBeHidden(); await expect(p.locator('.nav button')).toHaveCount(1); await expect(p.locator('.speed button')).toHaveCount(2); await noOverflow(p);
+  const { width: w, height: h } = p.viewportSize()!; expect(await canSee(w / 2, h / 2)).toBe('CANVAS'); expect(await canSee(w / 2, h * 0.7)).toBe('CANVAS');
+  // กดเมนูแล้วแผงต้องขยายให้เอง
+  await p.getByRole('button', { name: 'ขยายเมนู' }).click(); await p.getByRole('navigation').getByRole('button', { name: 'การค้า' }).click(); await expect(p.locator('.panel .body')).toBeVisible();
+  await p.getByRole('button', { name: 'ปิด' }).click(); await p.getByRole('button', { name: 'ย่อเมนู' }).click();
+  await p.reload(); await begin(p); await expect(p.locator('.res')).toBeHidden(); await expect(p.locator('.nav button')).toHaveCount(1);
+  await p.getByRole('button', { name: 'แสดงทุกแถบ' }).click(); await expect(p.locator('.res')).toBeVisible();
+  expect(errs).toEqual([]);
+});
 test('เล่นกับเพื่อน: สองคนอยู่ห้องเดียวกันและคุยกันได้', async ({ browser, isMobile }) => {
   test.skip(isMobile, 'ใช้เซิร์ฟเวอร์เดียวกัน ตรวจบนจอใหญ่พอ');
   const open = async (name: string, k: string) => { const p = await (await browser.newContext({ baseURL: 'http://localhost:5173' })).newPage(); await p.goto('/'); await p.getByRole('button', { name: 'เล่นกับเพื่อน' }).click(); await p.getByLabel('ชื่อที่ให้เพื่อนเห็น').fill(name); await p.getByRole('button', { name: 'เข้าเล่น' }).click(); await p.getByRole('radio', { name: k }).click(); return p; };
