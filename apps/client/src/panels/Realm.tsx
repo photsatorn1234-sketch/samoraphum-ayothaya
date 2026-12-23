@@ -137,8 +137,9 @@ export function Ranking({ need }: { need: number }) {
   return <ol className="ranks">{ranking(v).map((r) => <li key={r.player} className={r.player === v.me ? 'me' : ''}><span><Dot id={r.player} />{nameOf(v, r.player)}</span><small>{r.provinces} เมือง</small><b>{r.points}</b><i className="meter"><i style={{ width: `${Math.min(100, (r.points / need) * 100)}%`, background: KINGDOMS[v.players[r.player].kingdom].color }} /></i></li>)}</ol>;
 }
 export function SettingsPanel() {
-  const { sound, motion, trails, host, set, setMotion, setTrails, leave } = useGame();
-  return <Panel title="ตั้งค่า" onClose={close}><label className="line"><span>เสียงฆ้องเมื่อมีเรื่องด่วน</span><input type="checkbox" checked={sound} onChange={(e) => set({ sound: e.target.checked })} /></label>
+  const { audio, setAudio, motion, trails, host, setMotion, setTrails, leave } = useGame();
+  return <Panel title="ตั้งค่า" onClose={close}><label className="line"><span>เสียงทั้งหมด</span><input type="checkbox" checked={audio.on} onChange={(e) => setAudio({ on: e.target.checked })} /></label>
+    {([['music', 'ดนตรี'], ['fx', 'เสียงเหตุการณ์'], ['amb', 'เสียงธรรมชาติ']] as const).map(([k, l]) => <label key={k} className="line volume"><span>{l}</span><input type="range" min={0} max={100} step={5} disabled={!audio.on} value={Math.round(audio[k] * 100)} aria-valuetext={`${Math.round(audio[k] * 100)}%`} onChange={(e) => setAudio({ [k]: Number(e.target.value) / 100 })} /></label>)}
     <label className="line"><span>ภาพเคลื่อนไหว <small>ปิดเพื่อประหยัดแบต</small></span><input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /></label>
     <label className="line"><span>รอยเท้าทัพ <small>สีตามอาณาจักร</small></span><input type="checkbox" checked={trails} onChange={(e) => setTrails(e.target.checked)} /></label>
     {host?.kind === 'solo' && <BrainSettings />}

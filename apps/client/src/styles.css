@@ -129,3 +129,5 @@ button { transition: scale 0.1s, border-color 0.15s, background-color 0.15s; } b
 /* จดหมายทูตและสมองของ AI */
 .chat li { display: block; } .chat q { display: block; quotes: none; line-height: 1.55; margin: 2px 0 6px; } .chat .mine q { color: var(--mute); }
 .brain form { display: grid; gap: 10px; } .brain .field { display: grid; gap: 4px; } .brain .field input { width: 100%; min-width: 0; } .brain fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 6px; } .brain fieldset label { display: flex; gap: 8px; align-items: center; min-height: 32px; } .brain input[type='radio'] { width: 20px; min-height: 20px; accent-color: var(--gold); flex: none; } .brain .acts { flex-wrap: wrap; }
+
+.volume input[type='range'] { flex: 0 1 180px; padding: 0; background: none; border: 0; accent-color: var(--gold); } .volume input:disabled { opacity: 0.4; }

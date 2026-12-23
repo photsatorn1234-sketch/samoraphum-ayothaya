@@ -1,4 +1,4 @@
-import { fill, loadMap, nameOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type PlayerView } from 'shared';
+import { fill, loadMap, nameOf, season, toGameDay, warsOf, th, type Command, type Difficulty, type GameNotification, type KingdomId, type PlayerView } from 'shared';
 import mapJson from 'shared/maps/ayothaya-full.json';
 import { create } from 'zustand';
 import type { Clock, Host, HostEvents } from './net/connection.ts';
@@ -6,7 +6,7 @@ import { SPEEDS } from './net/connection.ts';
 import { keepBrain, readBrain, type BrainConfig, type BrainStatus } from './net/brain-config.ts';
 import { onlineHost } from './net/online.ts';
 import { soloHost } from './net/solo.ts';
-import { chime } from './sound.ts';
+import { play, readAudio, setAudio, setScene, type AudioPrefs, type Sfx } from './sound.ts';
 
 export const map = loadMap(mapJson);
 export type Panel = 'research' | 'diplomacy' | 'trade' | 'spies' | 'news' | 'rank' | 'settings';
@@ -29,7 +29,7 @@ type S = {
   province?: string; armies: string[]; target?: string; panel?: Panel; toasts: Toast[];
   brain?: BrainConfig; brainStatus?: BrainStatus; setBrain: (c?: BrainConfig) => void; letters: number; letterFrom?: string; newsTab: NewsTab;
   trails: boolean; setTrails: (on: boolean) => void; motion: boolean; setMotion: (on: boolean) => void; folded: Folded; fold: (k: Part) => void; foldAll: (on: boolean) => void;
-  focus?: { id: string; n: number }; sound: boolean; endSeen: boolean;
+  focus?: { id: string; n: number }; audio: AudioPrefs; setAudio: (p: Partial<AudioPrefs>) => void; endSeen: boolean;
   solo: (o: { kingdom: KingdomId; difficulty: Difficulty } | 'load') => void; online: (id: string) => void; leave: () => void;
   send: (c: Command) => Promise<boolean>; setSpeed: (i: number) => void;
   pickProvince: (id?: string) => void; pickArmies: (ids: string[], add?: boolean) => void; setTarget: (id?: string) => void; open: (p?: Panel) => void;
@@ -38,6 +38,13 @@ type S = {
 let tid = 0;
 export const notifyText = (n: GameNotification) => fill(th.notify[n.kind], n.params) + (n.count ? ` (${n.count} ครั้ง)` : '');
 
+/** เสียงของเหตุการณ์ที่เกิดกับเรา และเสียงตอบรับคำสั่ง */
+const CUE: Partial<Record<GameNotification['kind'], Sfx>> = {
+  buildDone: 'done', recruitDone: 'recruit', armyArrived: 'arrive', attacked: 'gong', battleWon: 'win', battleLost: 'lose', cityTaken: 'taken', cityLost: 'lost', rebellion: 'gong', shortage: 'deny', proposal: 'offer', proposalAccepted: 'peace', proposalRejected: 'deny',
+  warDeclared: 'war', spySuccess: 'spy', spyFailed: 'spy', spyCaught: 'spy', enemySpyCaught: 'spy', researchDone: 'learned', voyageTraded: 'coin', voyageHome: 'coin', marketTrade: 'coin', vassalAttacked: 'gong',
+};
+const LOUD: Sfx[] = ['war', 'lost', 'taken', 'gong', 'win', 'lose'];
+const SENT: Partial<Record<Command['type'], Sfx>> = { moveArmy: 'march', recruit: 'recruit', build: 'build', research: 'page', chat: 'page', propose: 'page', portTrade: 'coin', placeOrder: 'coin', sendVoyage: 'arrive', hireSpy: 'spy', moveSpy: 'spy', startMission: 'spy', mergeArmies: 'recruit', splitArmy: 'recruit' };
 export const useGame = create<S>((set, get) => {
   let last = '';
   const events: HostEvents = {
@@ -52,7 +59,14 @@ export const useGame = create<S>((set, get) => {
         if (!reading) for (const c of mail.slice(-2)) get().toast({ text: `สาส์นจาก${nameOf(view, c.from)}: ${c.text}`, tone: 'normal', chat: true });
       }
       const urgent = fresh.find((n) => n.priority === 'urgent');
-      if (urgent && urgent.id !== last && s.sound) { last = urgent.id; chime(); }
+      // เรื่องสำคัญที่สุดในรอบนี้ได้เสียงก่อน เปิดได้ไม่เกินสองเสียงพร้อมกัน
+      const cues = [...new Set(fresh.map((n) => (n.kind === 'relationChanged' && warsOf(view, view.me).length < warsOf(s.view!, view.me).length ? 'peace' : CUE[n.kind])).filter((x): x is Sfx => !!x))];
+      if (urgent && urgent.id !== last) { last = urgent.id; if (!cues.some((c) => LOUD.includes(c))) cues.unshift('gong'); }
+      if (mail.length) cues.push('letter');
+      cues.sort((a, b) => Number(LOUD.includes(b)) - Number(LOUD.includes(a))).slice(0, 2).forEach(play);
+      const over = !!view.result || view.players[view.me].eliminatedAt !== undefined, was = !!s.view && (!!s.view.result || s.view.players[view.me].eliminatedAt !== undefined);
+      if (over && s.view && !was) play(view.result?.winners.includes(view.me) ? 'triumph' : 'fall');
+      setScene({ play: true, mode: warsOf(view, view.me).length ? 'war' : 'peace', battle: !over && Object.values(view.armies).some((a) => a.owner === view.me && !a.leg && !!view.battles[a.at]), season: season(toGameDay(view.time)) });
       // โหมดคนเดียว: ถูกโจมตีหรือเสียเมืองให้ลดความเร็วลงเพื่อให้ทันตัดสินใจ
       if (urgent && ['attacked', 'cityLost', 'warDeclared'].includes(urgent.kind) && s.speed === 3 && s.host?.kind === 'solo') get().setSpeed(1);
     },
@@ -65,7 +79,8 @@ export const useGame = create<S>((set, get) => {
   };
   const begin = (host: Host) => { get().host?.close(); set({ host, view: undefined, clock: undefined, province: undefined, armies: [], target: undefined, panel: undefined, toasts: [], speed: 0, status: undefined, endSeen: false, letters: 0, letterFrom: undefined, newsTab: 'news', brainStatus: undefined }); host.setBrain?.(get().brain); };
   return {
-    speed: 0, pending: 0, armies: [], toasts: [], sound: true, endSeen: false, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(), brain: readBrain(), letters: 0, newsTab: 'news',
+    speed: 0, pending: 0, armies: [], toasts: [], audio: readAudio(), endSeen: false,
+    setAudio: (p) => { const audio = { ...get().audio, ...p }; setAudio(audio); set({ audio }); }, folded: readFolded(), motion: showMotion(readMotion()), trails: readTrails(), brain: readBrain(), letters: 0, newsTab: 'news',
     setBrain: (brain) => { keepBrain(brain); set({ brain, brainStatus: undefined }); get().host?.setBrain?.(brain); },
     setTrails: (trails) => { try { localStorage.setItem(TRAIL_KEY, trails ? '1' : '0'); } catch { /* ไม่จำ */ } set({ trails }); },
     setMotion: (on) => { try { localStorage.setItem(MOTION_KEY, on ? '1' : '0'); } catch { /* ไม่จำ */ } set({ motion: showMotion(on) }); },
@@ -73,13 +88,14 @@ export const useGame = create<S>((set, get) => {
     foldAll: (on) => set({ folded: keepFolded({ top: on, nav: on, advisor: on, speed: on, panel: on }) }),
     solo: (o) => begin(soloHost(o === 'load' ? { t: 'load' } : { t: 'new', ...o, seed: crypto.getRandomValues(new Uint32Array(1))[0] }, events)),
     online: (id) => begin(onlineHost(id, events)),
-    leave: () => { get().host?.close(); set({ host: undefined, view: undefined, status: undefined }); },
+    leave: () => { setScene({ play: false, battle: false }); get().host?.close(); set({ host: undefined, view: undefined, status: undefined }); },
     send: async (c) => {
       const h = get().host;
       if (!h) return false;
       set((s) => ({ pending: s.pending + 1 }));
       const a = await h.send(c);
       set((s) => ({ pending: s.pending - 1 }));
+      const cue = a.ok ? SENT[c.type] : 'deny'; if (cue) play(cue);
       if (!a.ok) get().toast({ text: a.error ?? th.err.invalid, tone: 'error' });
       return a.ok;
     },

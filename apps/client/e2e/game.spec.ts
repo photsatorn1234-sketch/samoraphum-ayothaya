@@ -150,3 +150,20 @@ test('เล่นกับเพื่อน: สองคนอยู่ห้
   await expect(b.getByText('สวัสดีหงสาวดี')).toBeVisible();
   const t0 = await st<number>(b, 'g.view.time'); await expect.poll(() => st<number>(b, 'g.view.time'), { timeout: 15000 }).toBeGreaterThan(t0);
 });
+test('เสียงดังในเกม ปิดได้จากแถบบน ปรับแยกได้ และจำค่าไว้', async ({ page: p }, info) => {
+  const errs = watch(p); await begin(p);
+  // เสียงดังเป็นช่วง ๆ จึงวัดค่าดังสุดในหนึ่งวินาที
+  const peak = () => p.evaluate(async () => { const m = await import('/src/sound.ts' as string); let n = 0; for (let i = 0; i < 25; i++) { n = Math.max(n, m.loudness()); await new Promise((r) => setTimeout(r, 40)); } return n as number; });
+  await expect.poll(peak, { timeout: 10000 }).toBeGreaterThan(0.005);
+  await p.getByRole('button', { name: 'ปิดเสียงทั้งหมด' }).click();
+  await expect.poll(peak, { timeout: 10000 }).toBeLessThan(0.0005);
+  await p.getByRole('button', { name: 'เปิดเสียง', exact: true }).click();
+  await expect.poll(peak, { timeout: 10000 }).toBeGreaterThan(0.005);
+  const gear = p.getByRole('navigation').getByRole('button', { name: 'ตั้งค่า' }); await gear.click();
+  await p.getByRole('slider', { name: 'ดนตรี' }).fill('0'); await p.getByRole('slider', { name: 'เสียงธรรมชาติ' }).fill('0');
+  await expect.poll(peak, { timeout: 15000 }).toBeLessThan(0.0005);
+  await p.screenshot({ path: info.outputPath('sound.png') }); await noOverflow(p);
+  await p.evaluate(async () => (await import('/src/sound.ts' as string)).play('gong')); expect(await peak()).toBeGreaterThan(0.005);
+  await p.reload(); await begin(p); await gear.click(); await expect(p.getByRole('slider', { name: 'ดนตรี' })).toHaveValue('0');
+  expect(errs).toEqual([]);
+});
